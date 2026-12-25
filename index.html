@@ -912,8 +912,8 @@ try {
     id: url, start_url: url, scope: base, display: "standalone",
     background_color: "#f7f3ee", theme_color: "#63212f",
     icons: [
-      { src: base + "1798218580949.jpg", sizes: "192x192", type: "image/jpeg", purpose: "any" },
-      { src: base + "1798218580949.jpg", sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
+      { src: base + "file_00000000f88491f48673eb11e0f6abaf.png", sizes: "192x192", type: "image/jpeg", purpose: "any" },
+      { src: base + "file_00000000f88491f48673eb11e0f6abaf.png", sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
     ]
   };
   const add = (rel, href, sizes) => {
@@ -923,8 +923,8 @@ try {
     document.head.appendChild(el);
   };
   add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" })));
-  add("apple-touch-icon", base + "1798218580949.jpg", "180x180");
-  add("icon", base + "1798218580949.jpg", "192x192");
+  add("apple-touch-icon", base + "file_00000000f88491f48673eb11e0f6abaf.png", "180x180");
+  add("icon", base + "file_00000000f88491f48673eb11e0f6abaf.png", "192x192");
 })();
 
 let deferredPrompt;
