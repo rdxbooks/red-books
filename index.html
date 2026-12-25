@@ -84,7 +84,19 @@ body.reading{overflow:hidden}
       </div>
     </div>
   </header>
-  <div id="scroll"><article id="content"></article></div>
+    <div id="scroll">
+    <article id="content"></article>
+    <section id="commentsBox" hidden aria-label="تعليقات القراء">
+      <h3>تعليقات القراء على الرواية</h3>
+      <form class="comment-form" id="commentForm">
+        <input id="commentName" type="text" maxlength="40" placeholder="اسمك (اختياري)" aria-label="اسمك">
+        <textarea id="commentText" maxlength="600" required placeholder="اكتب رأيك أو تعليقك بعد إنهاء الرواية…" aria-label="نص التعليق"></textarea>
+        <button type="submit" class="comment-submit">نشر التعليق</button>
+      </form>
+      <div class="comment-list" id="commentList"></div>
+    </section>
+  </div>
+
   <footer>
     <button class="icon" id="prev" type="button">السابق</button>
     <select id="chapters" aria-label="اختيار الفصل"></select>
