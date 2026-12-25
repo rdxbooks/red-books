@@ -227,51 +227,20 @@ $("#next").onclick = () => showChapter(chapter + 1);
 $("#smaller").onclick = () => setSize(size - 2);
 $("#bigger").onclick = () => setSize(size + 2);
 
-/* ===== PWA: ملف التعريف والأيقونات مولَّدة من داخل الصفحة ===== */
+/* ===== PWA: ملف التعريف والأيقونات من صور المستودع ===== */
 (function(){
   if(!location.protocol.startsWith("http")) return;
-  const icon = s => {
-    const c = document.createElement("canvas"); c.width = c.height = s;
-    const x = c.getContext("2d");
-    x.fillStyle = "#b3212f"; x.fillRect(0,0,s,s);
-    x.fillStyle = "#fff"; x.font = `800 ${s*.34}px sans-serif`;
-    x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("rdx", s/2, s/2);
-    return c.toDataURL("image/png");
-  };
+  const base = new URL("./", location.href.split(/[?#]/)[0]).href;
   const url = location.href.split(/[?#]/)[0];
   const manifest = {
-    name:"rdx books", short_name:"rdx books", lang:"ar", dir:"rtl",
-    id:url, start_url:url, scope:new URL("./", url).href, display:"standalone",
-    background_color:"#f7f3ee", theme_color:"#b3212f",
-    icons:[192,512].map(s => ({src:icon(s), sizes:`${s}x${s}`, type:"image/png", purpose:"any"}))
-  };
-  const add = (rel, href) => document.head.append(Object.assign(document.createElement("link"), {rel, href}));
-  add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], {type:"application/manifest+json"})));
-  add("apple-touch-icon", icon(180));
-  add("icon", icon(192));
-})();
-
-/* ===== زر تثبيت التطبيق ===== */
-let deferredPrompt;
-const installBtn = document.getElementById("installBtn");
-
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault();
-  deferredPrompt = e;
-  installBtn.style.display = "inline-flex";
-  installBtn.style.alignItems = "center";
-});
-
-installBtn.addEventListener("click", async () => {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  if (outcome === "accepted") {
-    console.log("User accepted the install prompt");
-  }
-  deferredPrompt = null;
-  installBtn.style.display = "none";
-});
-</script>
-</body>
-</html>
+    name: "rdx books",
+    short_name: "rdx books",
+    lang: "ar",
+    dir: "rtl",
+    id: url,
+    start_url: url,
+    scope: base,
+    display: "standalone",
+    background_color: "#f7f3ee",
+    theme_color: "#b3212f",
+    icons:
