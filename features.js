@@ -70,8 +70,9 @@ const ready = (async () => {
   const [a, au, fs] = await Promise.all(["app","auth","firestore"].map(n => import(SDK + "firebase-" + n + ".js")));
   const app = a.initializeApp(CFG.firebase);
   fb = {au, fs, auth: au.getAuth(app), db: fs.getFirestore(app)};
-  au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول Google"; if(!studio.hidden) home(); });
-  await loadPublished();
+  au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول Google"; if(!studio.hidden) home(); social(); });
+  try{ await loadPublished(); }catch{}
+  social();
 })().catch(() => say("تعذر الاتصال بخدمة الحسابات"));
 const clean = d => ({
   title:String(d.title||""), author:String(d.author||""), summary:String(d.summary||""), cat:String(d.cat||"أدب"),
@@ -82,7 +83,7 @@ const readable = d => { const c = clean(d); return {...c, chapters:c.chapters.ma
 const fetchWhere = async (field, value) => (await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db,"books"), fb.fs.where(field,"==",value)))).docs.map(d => ({id:d.id, ...d.data()}));
 async function loadPublished(){
   const rows = await fetchWhere("status","published");
-  rows.forEach(d => { const b = readable(d); if(b.chapters.length) BOOKS.push(b); });
+  rows.forEach(d => { const b = {...readable(d), id:d.id}; if(b.chapters.length) BOOKS.push(b); });
   render();
 }
 async function login(){
@@ -94,6 +95,69 @@ async function login(){
   }catch(e){ say("تعذر تسجيل الدخول: " + (e.code || e.message)); }
 }
 $("#loginBtn").onclick = login;
+
+/* ===== الإعجاب وعدد القراء ===== */
+const statKey = b => b.id || encodeURIComponent(b.title);
+const cache = new Map();   // key -> {reads, likes, mine}
+async function fetchStats(key){
+  const [stat, total, own] = await Promise.all([
+    fb.fs.getDoc(fb.fs.doc(fb.db,"stats",key)),
+    fb.fs.getCountFromServer(fb.fs.collection(fb.db,"stats",key,"likes")),
+    user ? fb.fs.getDoc(fb.fs.doc(fb.db,"stats",key,"likes",user.uid)) : null
+  ]);
+  return {reads:stat.exists() ? stat.data().reads : 0, likes:total.data().count, mine:!!own?.exists()};
+}
+function social(){
+  document.querySelectorAll("#list .book").forEach(async card => {
+    const b = BOOKS[card.querySelector(".read").dataset.id], key = statKey(b);
+    let row = card.querySelector(".social");
+    if(!row){
+      row = h("div",{className:"row social"}, h("button",{type:"button",className:"btn like",onclick:()=>like(b)}), h("span",{className:"muted reads"}));
+      card.querySelector(".read").before(row);
+    }
+    const draw = () => {
+      const v = cache.get(key);
+      row.firstChild.textContent = `👍 ${v ? v.likes : ""}`;
+      row.firstChild.classList.toggle("main", !!v?.mine);
+      row.firstChild.setAttribute("aria-pressed", !!v?.mine);
+      row.lastChild.textContent = v ? `👁 ${v.reads} قارئ` : "";
+    };
+    draw();
+    if(fb){ try{ cache.set(key, await fetchStats(key)); draw(); }catch{} }
+  });
+}
+const busy = new Set();
+async function like(b){
+  await ready;
+  if(!fb) return say(needSetup);
+  if(!user) return login();
+  const key = statKey(b);
+  if(busy.has(key)) return;
+  busy.add(key);
+  try{
+    const ref = fb.fs.doc(fb.db,"stats",key,"likes",user.uid);
+    if((await fb.fs.getDoc(ref)).exists()) await fb.fs.deleteDoc(ref);
+    else await fb.fs.setDoc(ref, {at:fb.fs.serverTimestamp()});
+    social();
+  }catch{ say("تعذر تسجيل الإعجاب"); }
+  busy.delete(key);
+}
+// يحتسب القارئ مرة واحدة لكل جهاز، بعد 20 ثانية من القراءة
+let readTimer;
+$("#list").addEventListener("click", e => {
+  const open = e.target.closest(".read"); if(!open) return;
+  const b = BOOKS[open.dataset.id], key = statKey(b);
+  clearTimeout(readTimer);
+  readTimer = setTimeout(async () => {
+    await ready;
+    if(!fb || $("#reader").hidden || book !== b || store.get("read_" + key)) return;
+    try{
+      await fb.fs.setDoc(fb.fs.doc(fb.db,"stats",key), {reads:fb.fs.increment(1)}, {merge:true});
+      store.set("read_" + key, "1"); social();
+    }catch{}
+  }, 20000);
+});
+new MutationObserver(social).observe($("#list"), {childList:true}); social();
 
 /* ===== مساحة الكاتب ===== */
 const body = h("div",{className:"wrap"});
