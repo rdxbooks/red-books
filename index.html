@@ -104,8 +104,7 @@ body.reading{overflow:hidden}
 "use strict";
 const $ = s => document.querySelector(s);
 
-/* ===== البيانات (ستأتي لاحقًا من قاعدة البيانات) =====
-   لإضافة غلاف: ضع مسار الصورة في cover مثل "covers/iras.jpg" */
+/* ===== البيانات ===== */
 const BOOKS = [
   {title:"قرية إيراس", author:"بوعودة رضا", cat:"غموض", chapters:8, views:174, rating:4, cover:"", colors:["#4a5a66","#141c24"],
    summary:"بين جبال لا يغادرها الضباب، تقبع قرية إيراس محتفظة بأسرارها. كل من يقترب من الحقيقة يكتشف أن الصمت هنا أقدم من الحكايات.",
@@ -120,17 +119,13 @@ const BOOKS = [
    summary:"ورّاق في قصبة الجزائر العتيقة يعثر على مخطوط يبحث عنه رجال كثيرون."}
 ];
 const CATS = ["الكل","غموض","خيال علمي","دراما","رعب","تاريخي"];
-
-/* نص مؤقت: استبدله بالفصول الحقيقية */
 const DEMO = ["هذا نص تجريبي مؤقت لمعاينة شكل صفحة القراءة، ويُستبدل لاحقًا بنص الفصل الحقيقي.","جرّب تغيير حجم الخط من الأعلى، وبدّل بين الوضع الليلي والنهاري حسب راحة عينيك."];
 
-/* التخزين قد يكون ممنوعًا في بعض المتصفحات */
 const store = {
   get(k){try{return localStorage.getItem(k)}catch{return null}},
   set(k,v){try{localStorage.setItem(k,v)}catch{}}
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-/* توحيد الحروف العربية حتى يجد البحث «ايراس» و«إيراس» */
 const norm = s => s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").trim();
 
 /* ===== الوضع الليلي ===== */
@@ -227,7 +222,7 @@ $("#next").onclick = () => showChapter(chapter + 1);
 $("#smaller").onclick = () => setSize(size - 2);
 $("#bigger").onclick = () => setSize(size + 2);
 
-/* ===== PWA: ملف التعريف والأيقونات من صور المستودع ===== */
+/* ===== PWA: الربط المباشر مع الصورة المرفوعة ===== */
 (function(){
   if(!location.protocol.startsWith("http")) return;
   const base = new URL("./", location.href.split(/[?#]/)[0]).href;
@@ -243,4 +238,41 @@ $("#bigger").onclick = () => setSize(size + 2);
     display: "standalone",
     background_color: "#f7f3ee",
     theme_color: "#b3212f",
-    icons:
+    icons: [
+      { src: base + "1798218580949.jpg", sizes: "192x192", type: "image/jpeg", purpose: "any" },
+      { src: base + "1798218580949.jpg", sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
+    ]
+  };
+  const add = (rel, href, sizes) => {
+    const el = document.createElement("link");
+    el.rel = rel;
+    el.href = href;
+    if (sizes) el.sizes = sizes;
+    document.head.append(el);
+  };
+  add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" })));
+  add("apple-touch-icon", base + "1798218580949.jpg", "180x180");
+  add("icon", base + "1798218580949.jpg", "192x192");
+})();
+
+/* ===== زر تثبيت التطبيق ===== */
+let deferredPrompt;
+const installBtn = document.getElementById("installBtn");
+
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.style.display = "inline-flex";
+  installBtn.style.alignItems = "center";
+});
+
+installBtn.addEventListener("click", async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  installBtn.style.display = "none";
+});
+</script>
+</body>
+</html>
