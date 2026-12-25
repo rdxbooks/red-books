@@ -763,14 +763,14 @@ const BOOKS = [
   }
 
 
-function renderChips(){
+ function renderChips(){
   const el = $("#chips");
   if(!el) return;
   el.innerHTML = CATS.map(c => `<button type="button" class="chip" aria-pressed="${c===cat}">${esc(c)}</button>`).join("");
   el.onclick = e => {
     const chip = e.target.closest(".chip"); if(!chip) return;
     cat = chip.textContent;
-    el.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
+    el.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === chip));
     render();
   };
 }
@@ -787,11 +787,12 @@ function render(){
       <div class="info">
         <span class="tag">${esc(b.cat)}</span>
         <h2>${esc(b.title)}</h2>
-        <span class="muted">${esc(b.author)} • ${b.chapters.length} فصول</span>
+        <span class="muted">${esc(b.author)} · ${b.chapters.length} فصول</span>
         <p class="summary">${esc(b.summary)}</p>
-        <button type="button" class="read" data-id="${i}">ابدأ القراءة</button>
+        <button type="button" class="read" data-id="${i}">اقرأ</button>
       </div>
-    </div>`).join("") || `<p class="empty">لا توجد نتائج مطابقة.</p>`;
+    </div>
+  `).join("") || `<p class="empty">لا توجد نتائج مطابقة.</p>`;
 }
 
 let book, chapter = 0, size = +store.get("fontSize") || 19, opener;
@@ -802,15 +803,45 @@ function setSize(n){
   $("#bigger").disabled = size >= 30;
   store.set("fontSize", size);
 }
+
+const commentKey = () => "rdx_comments_" + encodeURIComponent(book.title);
+function loadComments(){
+  try{ return JSON.parse(store.get(commentKey()) || "[]"); }catch{ return []; }
+}
+function saveComments(arr){
+  store.set(commentKey(), JSON.stringify(arr));
+}
+function renderComments(){
+  const box = $("#commentsBox");
+  const list = $("#commentList");
+  if(!box || !list || !book) return;
+  const isLast = chapter === book.chapters.length - 1;
+  box.hidden = !isLast;
+  if(!isLast) return;
+  const items = loadComments();
+  list.innerHTML = items.length
+    ? items.map(c => `
+        <div class="comment-item">
+          <div class="comment-head">
+            <span class="comment-author">${esc(c.name || "قارئ")}</span>
+            <span>${esc(c.date || "")}</span>
+          </div>
+          <p class="comment-body">${esc(c.text)}</p>
+        </div>`).join("")
+    : `<p class="muted">لا توجد تعليقات بعد على هذه الرواية. كن أول من يشارك رأيه.</p>`;
+}
+
 function showChapter(n){
   chapter = n;
   const ch = book.chapters[n] || {title:`الفصل ${n+1}`, paragraphs:[]};
-  $("#content").innerHTML = `<h3>${esc(ch.title)}</h3>` + ch.paragraphs.map(p => `<p>${esc(p)}</p>`).join("");
+  $("#content").innerHTML = `<h2>${esc(ch.title)}</h2>` + ch.paragraphs.map(p => `<p>${esc(p)}</p>`).join("");
   $("#chapters").value = n;
   $("#prev").disabled = n === 0;
   $("#next").disabled = n === book.chapters.length - 1;
+  renderComments();
   $("#scroll").scrollTop = 0;
 }
+
 function setOpen(open){
   $("#reader").hidden = !open;
   document.body.classList.toggle("reading", open);
@@ -837,6 +868,19 @@ try {
   $("#chapters").onchange = e => showChapter(+e.target.value);
   $("#prev").onclick = () => showChapter(chapter - 1);
   $("#next").onclick = () => showChapter(chapter + 1);
+  $("#commentForm")?.addEventListener("submit", e => {
+    e.preventDefault();
+    if(!book) return;
+    const text = $("#commentText").value.trim();
+    if(!text) return;
+    const name = $("#commentName").value.trim() || "قارئ";
+    const date = new Date().toLocaleDateString("ar-DZ");
+    const items = loadComments();
+    items.unshift({ name, text, date });
+    saveComments(items);
+    $("#commentText").value = "";
+    renderComments();
+  });
   $("#smaller").onclick = () => setSize(size - 2);
   $("#bigger").onclick = () => setSize(size + 2);
 } catch (err) {
@@ -851,7 +895,7 @@ try {
   const manifest = {
     name: "rdx books", short_name: "rdx books", lang: "ar", dir: "rtl",
     id: url, start_url: url, scope: base, display: "standalone",
-    background_color: "#f7f3ee", theme_color: "#b3212f",
+    background_color: "#f7f3ee", theme_color: "#63212f",
     icons: [
       { src: base + "1798218580949.jpg", sizes: "192x192", type: "image/jpeg", purpose: "any" },
       { src: base + "1798218580949.jpg", sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
@@ -861,7 +905,7 @@ try {
     const el = document.createElement("link");
     el.rel = rel; el.href = href;
     if (sizes) el.sizes = sizes;
-    document.head.append(el);
+    document.head.appendChild(el);
   };
   add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" })));
   add("apple-touch-icon", base + "1798218580949.jpg", "180x180");
@@ -879,6 +923,3 @@ installBtn.addEventListener("click", async () => {
   deferredPrompt.prompt(); await deferredPrompt.userChoice;
   deferredPrompt = null; installBtn.style.display = "none";
 });
-</script>
-</body>
-</html>
