@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>rdx books</title>
+<meta name="description" content="منصة لقراءة ونشر الروايات والكتب الإلكترونية">
+<meta name="theme-color" content="#f7f3ee">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="rdx books">
+<style>
+:root{--bg:#f7f3ee;--card:#fff;--text:#231c1a;--muted:#756a65;--line:#e6ddd5;--accent:#b3212f;--on-accent:#fff}
+[data-theme="dark"]{--bg:#141112;--card:#1f1a1b;--text:#eee7e3;--muted:#a99d98;--line:#342c2e;--accent:#ef5b68;--on-accent:#1a0a0c}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;min-height:100dvh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:900px;margin:auto;padding-inline:16px}
+
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar{display:flex;align-items:center;justify-content:space-between;min-height:56px;gap:8px}
+.logo{font-size:1.35rem;font-weight:800;direction:ltr}
+.logo span{color:var(--accent)}
+.icon{min-width:44px;height:44px;padding-inline:10px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+.actions{display:flex;gap:8px}
+
+.search{width:100%;margin-top:14px;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-block:12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:8px 18px;border-radius:99px;border:1px solid var(--line);background:var(--card)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+
+#list{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+.book{display:flex;gap:14px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.cover{flex:none;width:105px;aspect-ratio:2/3;align-self:flex-start;border-radius:10px;overflow:hidden;display:grid;place-items:center;text-align:center;padding:8px;color:#fff;font-weight:700;background:linear-gradient(160deg,var(--c1),var(--c2));position:relative}
+.cover small{display:block;font-weight:400;opacity:.8;font-size:.7rem}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.info h2{font-size:1.1rem;line-height:1.4}
+.tag{color:var(--accent);font-size:.8rem;font-weight:700}
+.muted{color:var(--muted);font-size:.85rem}
+.summary{font-size:.9rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.8rem;color:var(--muted)}
+.stars{color:#d99a06}
+.read{margin-top:auto;padding:9px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700}
+.empty{grid-column:1/-1;text-align:center;padding:48px 0;color:var(--muted)}
+
+#reader{position:fixed;inset:0;z-index:10;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+#reader[hidden]{display:none}
+#reader header{position:static}
+#rTitle{flex:1;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#scroll{flex:1;overflow-y:auto;overscroll-behavior:contain}
+article{max-width:680px;margin:auto;padding:24px 20px 40px;font-size:var(--fs,19px);line-height:2;font-family:"Amiri","Noto Naskh Arabic",serif}
+article h3{font-size:1.3em;margin-bottom:16px;text-align:center}
+article p{margin-bottom:1em}
+footer{display:flex;gap:8px;align-items:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+footer select{flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding-inline:10px}
+button:disabled{opacity:.35;cursor:default}
+body.reading{overflow:hidden}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <h1 class="logo"><span>rdx</span> books</h1>
+    <button class="icon theme" type="button"></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <input class="search" id="search" type="search" placeholder="ابحث عن رواية أو كاتب…" aria-label="بحث">
+  <nav class="chips" id="chips" aria-label="التصنيفات"></nav>
+  <section id="list" aria-live="polite"></section>
+</main>
+
+<div id="reader" role="dialog" aria-modal="true" aria-labelledby="rTitle" hidden>
+  <header>
+    <div class="wrap bar">
+      <button class="icon" id="close" type="button" aria-label="رجوع">→</button>
+      <h2 id="rTitle"></h2>
+      <div class="actions">
+        <button class="icon" id="smaller" type="button" aria-label="تصغير الخط">أ−</button>
+        <button class="icon" id="bigger" type="button" aria-label="تكبير الخط">أ+</button>
+        <button class="icon theme" type="button"></button>
+      </div>
+    </div>
+  </header>
+  <div id="scroll"><article id="content"></article></div>
+  <footer>
+    <button class="icon" id="prev" type="button">السابق</button>
+    <select id="chapters" aria-label="اختيار الفصل"></select>
+    <button class="icon" id="next" type="button">التالي</button>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+
+/* ===== البيانات (ستأتي لاحقًا من قاعدة البيانات) =====
+   لإضافة غلاف: ضع مسار الصورة في cover مثل "covers/iras.jpg" */
+const BOOKS = [
+  {title:"قرية إيراس", author:"بوعودة رضا", cat:"غموض", chapters:8, views:174, rating:4, cover:"", colors:["#4a5a66","#141c24"],
+   summary:"بين جبال لا يغادرها الضباب، تقبع قرية إيراس محتفظة بأسرارها. كل من يقترب من الحقيقة يكتشف أن الصمت هنا أقدم من الحكايات.",
+   text:["نزل الضباب على إيراس قبل المغيب، حتى اختفت قمم الجبال واحدة بعد أخرى.","وقف الغريب عند مدخل القرية يتأمل النوافذ المغلقة. لم يسأله أحد من يكون، وكأنهم كانوا ينتظرونه.","ومن مكان ما خلف البيوت الحجرية، دقّ جرس قديم ثلاث مرات، ثم سكت كل شيء."]},
+  {title:"مدار الصمت", author:"كاتب تجريبي", cat:"خيال علمي", chapters:5, views:92, rating:5, cover:"", colors:["#3b3f8f","#12132e"],
+   summary:"محطة فضائية تستقبل رسالة بصوت قائدها، مؤرخة بعد عشر سنوات من الآن."},
+  {title:"رسائل لم تصل", author:"كاتبة تجريبية", cat:"دراما", chapters:12, views:240, rating:4, cover:"", colors:["#a4573d","#3d1c14"],
+   summary:"صندوق رسائل قديم يعيد أختين إلى خلاف ظنّتا أن الزمن دفنه."},
+  {title:"الغرفة السابعة", author:"كاتب تجريبي", cat:"رعب", chapters:6, views:131, rating:3, cover:"", colors:["#6d1620","#170508"],
+   summary:"في الفندق ست غرف فقط، لكن أحدهم يطلب الخدمة من السابعة كل ليلة."},
+  {title:"ورّاق القصبة", author:"كاتبة تجريبية", cat:"تاريخي", chapters:10, views:187, rating:5, cover:"", colors:["#8a6a2f","#33250d"],
+   summary:"ورّاق في قصبة الجزائر العتيقة يعثر على مخطوط يبحث عنه رجال كثيرون."}
+];
+const CATS = ["الكل","غموض","خيال علمي","دراما","رعب","تاريخي"];
+
+/* نص مؤقت: استبدله بالفصول الحقيقية */
+const DEMO = ["هذا نص تجريبي مؤقت لمعاينة شكل صفحة القراءة، ويُستبدل لاحقًا بنص الفصل الحقيقي.","جرّب تغيير حجم الخط من الأعلى، وبدّل بين الوضع الليلي والنهاري حسب راحة عينيك."];
+
+/* التخزين قد يكون ممنوعًا في بعض المتصفحات */
+const store = {
+  get(k){try{return localStorage.getItem(k)}catch{return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch{}}
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+/* توحيد الحروف العربية حتى يجد البحث «ايراس» و«إيراس» */
+const norm = s => s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").trim();
+
+/* ===== الوضع الليلي ===== */
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll(".theme").forEach(b => {
+    b.textContent = t === "dark" ? "☀️" : "🌙";
+    b.setAttribute("aria-label", t === "dark" ? "الوضع النهاري" : "الوضع الليلي");
+  });
+  $('meta[name="theme-color"]').content = t === "dark" ? "#141112" : "#f7f3ee";
+}
+setTheme(store.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+document.querySelectorAll(".theme").forEach(b => b.onclick = () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(t); store.set("theme", t);
+});
+
+/* ===== القائمة والبحث ===== */
+let cat = "الكل";
+$("#chips").innerHTML = CATS.map(c => `<button type="button" class="chip" aria-pressed="${c===cat}">${c}</button>`).join("");
+$("#chips").onclick = e => {
+  const chip = e.target.closest(".chip"); if(!chip) return;
+  cat = chip.textContent;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === chip));
+  render();
+};
+function render(){
+  const q = norm($("#search").value);
+  const found = BOOKS.map((b,i) => [b,i]).filter(([b]) =>
+    (cat === "الكل" || b.cat === cat) && norm(b.title + " " + b.author).includes(q));
+  $("#list").innerHTML = found.map(([b,i]) => `
+    <div class="book">
+      <div class="cover" style="--c1:${b.colors[0]};--c2:${b.colors[1]}">
+        <span>${esc(b.title)}<small>صورة الغلاف</small></span>
+        ${b.cover ? `<img src="${esc(b.cover)}" alt="غلاف ${esc(b.title)}" loading="lazy" onerror="this.remove()">` : ""}
+      </div>
+      <div class="info">
+        <span class="tag">${esc(b.cat)}</span>
+        <h2>${esc(b.title)}</h2>
+        <span class="muted">${esc(b.author)}</span>
+        <p class="summary">${esc(b.summary)}</p>
+        <div class="meta">
+          <span class="stars" role="img" aria-label="التقييم ${b.rating} من 5">${"★".repeat(b.rating)}${"☆".repeat(5-b.rating)}</span>
+          <span>الفصول: ${b.chapters}</span>
+          <span>المشاهدات: ${b.views}</span>
+        </div>
+        <button type="button" class="read" data-id="${i}">ابدأ القراءة</button>
+      </div>
+    </div>`).join("") || `<p class="empty">لا توجد نتائج مطابقة.</p>`;
+}
+$("#search").oninput = render;
+render();
+
+/* ===== القارئ ===== */
+let book, chapter = 0, size = +store.get("fontSize") || 19, opener;
+function setSize(n){
+  size = Math.min(30, Math.max(15, n));
+  $("#content").style.setProperty("--fs", size + "px");
+  $("#smaller").disabled = size <= 15;
+  $("#bigger").disabled = size >= 30;
+  store.set("fontSize", size);
+}
+function showChapter(n){
+  chapter = n;
+  const text = n === 0 && book.text ? book.text : DEMO;
+  $("#content").innerHTML = `<h3>الفصل ${n+1}</h3>` + text.map(p => `<p>${esc(p)}</p>`).join("");
+  $("#chapters").value = n;
+  $("#prev").disabled = n === 0;
+  $("#next").disabled = n === book.chapters - 1;
+  $("#scroll").scrollTop = 0;
+}
+function setOpen(open){
+  $("#reader").hidden = !open;
+  document.body.classList.toggle("reading", open);
+  document.querySelector("body > header").inert = $("main").inert = open;
+  if(!open) opener?.focus();
+}
+$("#list").onclick = e => {
+  const btn = e.target.closest(".read"); if(!btn) return;
+  opener = btn; book = BOOKS[btn.dataset.id];
+  $("#rTitle").textContent = book.title;
+  $("#chapters").innerHTML = Array.from({length:book.chapters}, (_,i) => `<option value="${i}">الفصل ${i+1}</option>`).join("");
+  setOpen(true); setSize(size); showChapter(0);
+  history.pushState({reader:true}, "");   // زر الرجوع في الهاتف يغلق القارئ
+  $("#close").focus();
+};
+const closeReader = () => history.state?.reader ? history.back() : setOpen(false);
+$("#close").onclick = closeReader;
+addEventListener("popstate", () => setOpen(false));
+addEventListener("keydown", e => { if(e.key === "Escape" && !$("#reader").hidden) closeReader(); });
+$("#chapters").onchange = e => showChapter(+e.target.value);
+$("#prev").onclick = () => showChapter(chapter - 1);
+$("#next").onclick = () => showChapter(chapter + 1);
+$("#smaller").onclick = () => setSize(size - 2);
+$("#bigger").onclick = () => setSize(size + 2);
+
+/* ===== PWA: ملف التعريف والأيقونات مولَّدة من داخل الصفحة ===== */
+(function(){
+  if(!location.protocol.startsWith("http")) return;
+  const icon = s => {
+    const c = document.createElement("canvas"); c.width = c.height = s;
+    const x = c.getContext("2d");
+    x.fillStyle = "#b3212f"; x.fillRect(0,0,s,s);
+    x.fillStyle = "#fff"; x.font = `800 ${s*.34}px sans-serif`;
+    x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("rdx", s/2, s/2);
+    return c.toDataURL("image/png");
+  };
+  const url = location.href.split(/[?#]/)[0];
+  const manifest = {
+    name:"rdx books", short_name:"rdx books", lang:"ar", dir:"rtl",
+    id:url, start_url:url, scope:new URL("./", url).href, display:"standalone",
+    background_color:"#f7f3ee", theme_color:"#b3212f",
+    icons:[192,512].map(s => ({src:icon(s), sizes:`${s}x${s}`, type:"image/png", purpose:"any"}))
+  };
+  const add = (rel, href) => document.head.append(Object.assign(document.createElement("link"), {rel, href}));
+  add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], {type:"application/manifest+json"})));
+  add("apple-touch-icon", icon(180));
+  add("icon", icon(192));
+})();
+</script>
+</body>
+</html>
