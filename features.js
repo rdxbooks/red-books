@@ -1,0 +1,199 @@
+"use strict";
+(() => {
+const CFG = window.RDX_CONFIG || {firebase:{}};
+const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
+const h = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids.filter(Boolean)); return el; };
+const btn = (text, onclick, cls = "") => h("button", {type:"button", className:"btn " + cls, textContent:text, onclick});
+const json = (k, d) => { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } };
+const toast = h("div", {id:"toast", hidden:true, role:"status"}); document.body.append(toast);
+let timer; const say = m => { toast.textContent = m; toast.hidden = false; clearTimeout(timer); timer = setTimeout(() => toast.hidden = true, 3500); };
+
+/* ===== ألوان القراءة ===== */
+const reader = $("#reader"), head = reader.querySelector("header");
+const palette = h("div", {id:"palette", hidden:true});
+const COLORS = [["تلقائي",""],["أبيض","#ffffff"],["ورقي","#f4ecd8"],["أخضر هادئ","#dcead9"],["وردي","#f8e1e4"],["أزرق ليلي","#111a2e"],["أسود","#000000"]];
+function paint(c){
+  const vars = ["--bg","--text","--card","--line","--muted"];
+  vars.forEach(v => reader.style.removeProperty(v));
+  if(/^#[0-9a-f]{6}$/i.test(c)){
+    const [r,g,b] = [1,3,5].map(i => parseInt(c.slice(i,i+2),16) / 255).map(x => x <= .03928 ? x/12.92 : ((x+.055)/1.055) ** 2.4);
+    const light = .2126*r + .7152*g + .0722*b > .18;
+    const set = light ? [c,"#141110","#ffffff","#00000025","#3f3936"] : [c,"#f2eeea","#222222","#ffffff30","#cfc8c3"];
+    vars.forEach((v,i) => reader.style.setProperty(v, set[i]));
+  }
+  store.set("readerBg", c);
+}
+COLORS.forEach(([name,c]) => { const d = h("button",{type:"button",className:"dot",title:name,ariaLabel:name,onclick:()=>paint(c)}); d.style.background = c || "linear-gradient(135deg,#fff 50%,#222 50%)"; palette.append(d); });
+palette.append(h("input",{type:"color",ariaLabel:"لون مخصص",oninput:e=>paint(e.target.value)}));
+palette.append(btn("تباعد الأسطر", () => spacing(true)), btn("نوع الخط", () => font(true)));
+const art = $("#content");
+function spacing(next){ const all=["2","2.4","1.7"]; let i=+store.get("spacing")||0; if(next) i=(i+1)%3; store.set("spacing",i); art.style.lineHeight=all[i]; }
+function font(next){ const all=['"Amiri","Noto Naskh Arabic",serif',"system-ui,sans-serif",'Tahoma,sans-serif']; let i=+store.get("font")||0; if(next) i=(i+1)%3; store.set("font",i); art.style.fontFamily=all[i]; }
+const progress = h("div",{id:"progress"});
+head.append(palette, progress);
+head.querySelector(".actions").prepend(h("button",{type:"button",className:"icon",textContent:"🎨",ariaLabel:"لون الخلفية",onclick:()=>palette.hidden=!palette.hidden}));
+paint(store.get("readerBg") || ""); spacing(); font();
+$("#scroll").addEventListener("scroll", e => { const s=e.target; progress.style.width = 100*s.scrollTop/Math.max(1,s.scrollHeight-s.clientHeight)+"%"; });
+
+/* ===== استئناف القراءة ===== */
+const original = window.showChapter;
+let opening = true;
+window.showChapter = n => {
+  const key = "pos_" + book.title;
+  if(opening){ opening = false; const saved = +store.get(key) || 0; if(saved > 0 && saved < book.chapters.length){ n = saved; say("تابعنا من حيث توقفت"); } }
+  original(n); store.set(key, n); progress.style.width = 0;
+};
+$("#list").addEventListener("click", e => { if(e.target.closest(".read")) opening = true; }, true);
+
+/* ===== المفضلة ===== */
+let onlyFav = false;
+function decorate(){
+  const favs = json("favs", []);
+  document.querySelectorAll("#list .book").forEach(card => {
+    const title = card.querySelector("h2").textContent;
+    let b = card.querySelector(".fav");
+    if(!b){ b = h("button",{type:"button",className:"fav",ariaLabel:"المفضلة",onclick:()=>{ const f=json("favs",[]); store.set("favs", JSON.stringify(f.includes(title)?f.filter(x=>x!==title):[...f,title])); decorate(); }}); card.querySelector(".info").prepend(b); }
+    const on = favs.includes(title), mark = on ? "❤️" : "🤍";
+    if(b.textContent !== mark) b.textContent = mark;
+    card.toggleAttribute("data-hide", onlyFav && !on);
+  });
+}
+new MutationObserver(decorate).observe($("#list"), {childList:true}); decorate();
+$("#favBtn").onclick = e => { onlyFav = !onlyFav; e.currentTarget.textContent = onlyFav ? "❤️" : "🤍"; decorate(); };
+
+/* ===== Firebase: الدخول والنشر ===== */
+let fb = null, user = null;
+const isAdmin = () => !!(user && CFG.adminEmail && user.emailVerified && user.email === CFG.adminEmail);
+const needSetup = "لم يتم إعداد Firebase بعد. أضف الإعدادات في firebase-config.js";
+const ready = (async () => {
+  if(!CFG.firebase.apiKey) return;
+  const [a, au, fs] = await Promise.all(["app","auth","firestore"].map(n => import(SDK + "firebase-" + n + ".js")));
+  const app = a.initializeApp(CFG.firebase);
+  fb = {au, fs, auth: au.getAuth(app), db: fs.getFirestore(app)};
+  au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول Google"; if(!studio.hidden) home(); });
+  await loadPublished();
+})().catch(() => say("تعذر الاتصال بخدمة الحسابات"));
+const clean = d => ({
+  title:String(d.title||""), author:String(d.author||""), summary:String(d.summary||""), cat:String(d.cat||"أدب"),
+  cover: /^data:image\/(jpeg|png|webp);base64,/.test(d.cover) ? d.cover : "",
+  chapters:(Array.isArray(d.chapters)?d.chapters:[]).map(c => ({title:String(c?.title||""), text:String(c?.text||"")}))
+});
+const readable = d => { const c = clean(d); return {...c, chapters:c.chapters.map(x => ({title:x.title, paragraphs:x.text.split("\n").map(p=>p.trim()).filter(Boolean)}))}; };
+const fetchWhere = async (field, value) => (await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db,"books"), fb.fs.where(field,"==",value)))).docs.map(d => ({id:d.id, ...d.data()}));
+async function loadPublished(){
+  const rows = await fetchWhere("status","published");
+  rows.forEach(d => { const b = readable(d); if(b.chapters.length) BOOKS.push(b); });
+  render();
+}
+async function login(){
+  await ready;
+  if(!fb) return say(needSetup);
+  try{
+    if(user) await fb.au.signOut(fb.auth);
+    else await fb.au.signInWithPopup(fb.auth, new fb.au.GoogleAuthProvider());
+  }catch(e){ say("تعذر تسجيل الدخول: " + (e.code || e.message)); }
+}
+$("#loginBtn").onclick = login;
+
+/* ===== مساحة الكاتب ===== */
+const body = h("div",{className:"wrap"});
+const heading = h("h2",{textContent:"مساحة الكاتب"});
+const studio = h("div",{className:"sheet",hidden:true,role:"dialog",ariaLabel:"مساحة الكاتب"},
+  h("header",{},h("div",{className:"wrap bar"}, heading, btn("إغلاق", () => { studio.hidden = true; document.body.classList.remove("reading"); }))), body);
+document.body.append(studio);
+const drafts = () => json("drafts", []);
+function keep(d){
+  const all = drafts().filter(x => x.key !== d.key); all.unshift(d);
+  const text = JSON.stringify(all); store.set("drafts", text);
+  return store.get("drafts") === text;
+}
+const newDraft = () => ({key:Date.now().toString(36), title:"", author:user?.displayName||"", summary:"", cat:CATS[1], cover:"", chapters:[{title:"الفصل الأول",text:""}]});
+const workRow = (title, ...buttons) => h("div",{className:"work"}, h("b",{textContent:title||"بلا عنوان"}), ...buttons);
+function home(){
+  heading.textContent = "مساحة الكاتب";
+  body.replaceChildren(btn("+ رواية جديدة", () => edit(newDraft()), "main"), h("h3",{textContent:"مسوداتي (محفوظة في هذا الجهاز)"}));
+  drafts().forEach(d => body.append(workRow(d.title, btn("تعديل",()=>edit(d)), btn("حذف",()=>{ if(confirm("حذف المسودة نهائيا؟")){ store.set("drafts",JSON.stringify(drafts().filter(x=>x.key!==d.key))); home(); } }))));
+  if(user){ remote("رواياتي المرسلة", "uid", user.uid, false); if(isAdmin()) remote("بانتظار المراجعة", "status", "pending", true); }
+  else body.append(h("p",{className:"muted",textContent:"سجّل الدخول بحساب Google لإرسال روايتك للنشر."}), btn("دخول Google", login));
+}
+async function remote(label, field, value, review){
+  const box = h("div",{className:"wrap"}); body.append(box);
+  try{
+    const rows = await fetchWhere(field, value);
+    box.append(h("h3",{textContent:label}));
+    rows.forEach(r => {
+      const act = async fn => { try{ await fn(fb.fs.doc(fb.db,"books",r.id)); home(); }catch{ say("تعذر تنفيذ العملية"); } };
+      box.append(workRow(r.title + (r.status==="published" ? " ✅" : " ⏳"),
+        review ? btn("قراءة",()=>preview(readable(r))) : btn("تعديل",()=>edit({...clean(r), key:r.id, remoteId:r.id})),
+        review && btn("نشر",()=>act(ref=>fb.fs.updateDoc(ref,{status:"published"})),"main"),
+        btn(review?"رفض":"حذف",()=>confirm("تأكيد الحذف؟") && act(ref=>fb.fs.deleteDoc(ref)))));
+    });
+  }catch{ box.append(h("p",{textContent:"تعذر تحميل: " + label})); }
+}
+function preview(b){
+  if(!b.chapters.length) return;
+  book = b; opening = false;
+  $("#rTitle").textContent = b.title;
+  $("#chapters").replaceChildren(...b.chapters.map((c,i)=>h("option",{value:i,textContent:c.title})));
+  studio.hidden = true; setOpen(true); setSize(size); original(0);
+  history.pushState({reader:true},"");
+  addEventListener("popstate", () => { studio.hidden = false; document.body.classList.add("reading"); }, {once:true});
+}
+function shrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const w = Math.min(360, img.width), c = h("canvas",{width:w, height:Math.round(img.height*w/img.width)}); c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg",.75)); };
+    img.onerror = rej; img.src = url;
+  });
+}
+function edit(d){
+  heading.textContent = "المحرر";
+  let i = 0, undo = null;
+  const status = h("p",{className:"muted"});
+  const count = t => t.split(/\s+/).filter(Boolean).length;
+  const save = () => {
+    status.textContent = `كلمات الفصل: ${count(area.value)} · كل الرواية: ${d.chapters.reduce((n,c)=>n+count(c.text),0)} · ` + (keep(d) ? "حُفظ تلقائيا ✓" : "⚠️ تعذر الحفظ: مساحة الجهاز ممتلئة");
+  };
+  const input = (key, placeholder, max) => h("input",{value:d[key], placeholder, maxLength:max, oninput:e=>{ d[key]=e.target.value; save(); }});
+  const summary = h("textarea",{value:d.summary, placeholder:"ملخص الرواية", maxLength:600, rows:3, oninput:e=>{ d.summary=e.target.value; save(); }});
+  const cat = h("select",{ariaLabel:"التصنيف", onchange:e=>{ d.cat=e.target.value; save(); }}, ...CATS.slice(1).map(c=>h("option",{textContent:c})));
+  cat.value = d.cat;
+  const img = h("img",{className:"cover-preview", alt:"الغلاف", hidden:!d.cover}); if(d.cover) img.src = d.cover;
+  const cover = h("input",{type:"file", accept:"image/*", ariaLabel:"صورة الغلاف", onchange:async e=>{ try{ d.cover = await shrink(e.target.files[0]); img.src=d.cover; img.hidden=false; save(); }catch{ say("تعذر قراءة الصورة"); } }});
+  const list = h("select",{ariaLabel:"الفصل", onchange:e=>show(+e.target.value)});
+  const name = h("input",{placeholder:"عنوان الفصل", maxLength:120, oninput:e=>{ d.chapters[i].title=e.target.value; list.options[i].textContent=e.target.value; save(); }});
+  const area = h("textarea",{className:"body", dir:"auto", placeholder:"اكتب هنا… كل سطر يصبح فقرة", oninput:()=>{ d.chapters[i].text=area.value; save(); }});
+  function show(n){ i=n; undo=null; list.replaceChildren(...d.chapters.map((c,k)=>h("option",{value:k,textContent:c.title||`الفصل ${k+1}`}))); list.value=n; name.value=d.chapters[n].title; area.value=d.chapters[n].text; save(); }
+  const change = v => { undo = area.value; area.value = v; d.chapters[i].text = v; save(); };
+  const insert = (a, b="") => { const s=area.selectionStart, e=area.selectionEnd; change(area.value.slice(0,s)+a+area.value.slice(s,e)+b+area.value.slice(e)); area.focus(); area.setSelectionRange(s+a.length, e+a.length); };
+  const move = step => { const j=i+step; if(j<0||j>=d.chapters.length) return; [d.chapters[i],d.chapters[j]]=[d.chapters[j],d.chapters[i]]; show(j); };
+  const tools = h("div",{className:"row"},
+    btn("« »",()=>insert("«","»")), btn("—",()=>insert("— ")), btn("؟",()=>insert("؟")), btn("،",()=>insert("،")), btn("***",()=>insert("\n* * *\n")),
+    btn("تنظيف المسافات",()=>change(area.value.replace(/[ \t]+/g," ").replace(/ ([،؛؟!.:])/g,"$1").replace(/\n{3,}/g,"\n\n").trim())),
+    btn("بحث واستبدال",()=>{ const a=prompt("ابحث عن:"); if(!a) return; const b=prompt("استبدله بـ:"); if(b===null) return; const n=area.value.split(a).length-1; if(n) change(area.value.split(a).join(b)); say(`تم استبدال ${n}`); }),
+    btn("تراجع",()=>{ if(undo!==null){ const u=undo; change(u); } }),
+    btn("استيراد ملف نصي",()=>h("input",{type:"file",accept:".txt,text/plain",onchange:async e=>change((area.value?area.value+"\n":"")+await e.target.files[0].text())}).click()),
+    btn("تصدير الرواية",()=>{ const url=URL.createObjectURL(new Blob([d.title+"\n\n"+d.chapters.map(c=>c.title+"\n\n"+c.text).join("\n\n")],{type:"text/plain"})); h("a",{href:url,download:(d.title||"novel")+".txt"}).click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }));
+  const send = btn("إرسال للنشر", async () => {
+    await ready;
+    if(!fb) return say(needSetup);
+    if(!user) return login();
+    if(!d.title.trim() || d.chapters.some(c=>!c.text.trim())) return say("أدخل العنوان ونص كل فصل");
+    const data = {...clean(d), uid:user.uid, author:(d.author.trim()||user.displayName||"كاتب").slice(0,80), status:"pending", updatedAt:fb.fs.serverTimestamp()};
+    if(new TextEncoder().encode(JSON.stringify(data)).length > 950000) return say("الرواية كبيرة جدا، قسّمها إلى جزأين");
+    send.disabled = true;
+    try{
+      if(d.remoteId) await fb.fs.setDoc(fb.fs.doc(fb.db,"books",d.remoteId), data);
+      else d.remoteId = (await fb.fs.addDoc(fb.fs.collection(fb.db,"books"), data)).id;
+      keep(d); say("أُرسلت روايتك للمراجعة ✓");
+    }catch{ say("تعذر الإرسال، حاول لاحقا"); }
+    send.disabled = false;
+  }, "main");
+  body.replaceChildren(btn("→ رجوع", home), input("title","عنوان الرواية",120), input("author","اسم الكاتب",80), summary, cat, h("label",{textContent:"صورة الغلاف"}), cover, img,
+    h("div",{className:"row"}, list, btn("+ فصل",()=>{ d.chapters.push({title:`الفصل ${d.chapters.length+1}`,text:""}); show(d.chapters.length-1); }), btn("▲",()=>move(-1)), btn("▼",()=>move(1)), btn("حذف الفصل",()=>{ if(d.chapters.length>1 && confirm("حذف هذا الفصل؟")){ d.chapters.splice(i,1); show(Math.max(0,i-1)); } })),
+    name, tools, area, status,
+    h("div",{className:"row"}, btn("معاينة",()=>preview(readable(d))), send));
+  show(0);
+}
+$("#writeBtn").onclick = () => { studio.hidden = false; document.body.classList.add("reading"); home(); };
+})();
