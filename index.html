@@ -3,7 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>rdx books</title>
+<title>rdx books | تطبيق قراءة ونشر الروايات العربية</title>
+<meta name="description" content="rdx books: تطبيق عربي لقراءة ونشر الروايات. روايات غموض ورعب وخيال علمي وإثارة، اقرأها مجانا وثبّت التطبيق على هاتفك.">
+<link rel="canonical" href="https://rdxbooks.github.io/red-books/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="rdx books — روايات عربية">
+<meta property="og:description" content="اقرأ وانشر الروايات العربية مجانا.">
+<meta property="og:url" content="https://rdxbooks.github.io/red-books/">
+<meta property="og:image" content="https://rdxbooks.github.io/red-books/icon-512.png">
 <meta name="theme-color" content="#f7f3ee">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -903,29 +913,7 @@ try {
   if(list) list.innerHTML = `<p class="empty">حدث خطأ أثناء التحميل: ${esc(err.message || err)}</p>`;
 }
 
-(function(){
-  if(!location.protocol.startsWith("http")) return;
-  const base = new URL("./", location.href.split(/[?#]/)[0]).href;
-  const url = location.href.split(/[?#]/)[0];
-  const manifest = {
-    name: "rdx books", short_name: "rdx books", lang: "ar", dir: "rtl",
-    id: url, start_url: url, scope: base, display: "standalone",
-    background_color: "#f7f3ee", theme_color: "#63212f",
-    icons: [
-      { src: base + "file_00000000f88491f48673eb11e0f6abaf.png", sizes: "192x192", type: "image/jpeg", purpose: "any" },
-      { src: base + "file_00000000f88491f48673eb11e0f6abaf.png", sizes: "512x512", type: "image/jpeg", purpose: "any maskable" }
-    ]
-  };
-  const add = (rel, href, sizes) => {
-    const el = document.createElement("link");
-    el.rel = rel; el.href = href;
-    if (sizes) el.sizes = sizes;
-    document.head.appendChild(el);
-  };
-  add("manifest", URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" })));
-  add("apple-touch-icon", base + "file_00000000f88491f48673eb11e0f6abaf.png", "180x180");
-  add("icon", base + "file_00000000f88491f48673eb11e0f6abaf.png", "192x192");
-})();
+
 
 let deferredPrompt;
 const installBtn = $("#installBtn");
