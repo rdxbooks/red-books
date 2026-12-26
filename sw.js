@@ -1,6 +1,6 @@
 // القراءة دون إنترنت: نحاول الشبكة أولا، ونرجع إلى النسخة المحفوظة عند انقطاعها
 const CACHE = "rdx-v1";
-const CORE = ["./", "index.html", "features.js", "features.css", "firebase-config.js", "privacy.html",
+const CORE = ["./", "index.html", "features.js", "features.css", "firebase-config.js", "privacy.html", "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "1000009145.jpg", "1000009223.jpg", "1000009242.png", "1000009255-clean.jpg", "1000009257.jpg"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(CORE.map(u => c.add(u))))); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
