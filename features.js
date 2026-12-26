@@ -296,33 +296,114 @@ if(voice){
   new MutationObserver(() => { if(reader.hidden) stop(); }).observe(reader, {attributes:true, attributeFilter:["hidden"]});
 }
 
-/* ===== الاقتباسات كصورة ===== */
+/* ===== صانع بطاقات الاقتباس ===== */
 let quote = "";
-const quoteBtn = h("button",{type:"button",className:"btn main",id:"quoteBtn",textContent:"🖼 شارك الاقتباس",hidden:true,onclick:()=>makeQuote(quote)});
+const Q = {
+  themes:[
+    ["بنفسجي كلاسيك","#1a1426","#110d1a","#c084fc","#f3f0f7","#a89bb9"],
+    ["ذهبي داكن","#241c0e","#0f0c07","#d4af6a","#f7ecd2","#b9a77f"],
+    ["ليل هادئ","#142238","#090f1c","#7fb0e8","#e8f0fb","#93a7c4"],
+    ["ورق قديم","#f4e8cb","#e3cfa4","#8a5a2b","#2e2318","#6f5b43"]],
+  theme:+store.get("quoteTheme") || 0, size:+store.get("quoteSize") || 56, blob:null, cover:null, run:0
+};
+const qCanvas = h("canvas",{id:"qCard",width:1080,height:1350,role:"img"});
+const qText = h("textarea",{id:"qText",maxLength:400,rows:4,placeholder:"اكتب الاقتباس أو الصقه هنا…",ariaLabel:"نص الاقتباس",oninput:()=>drawQuote()});
+const qThemes = h("div",{className:"q-themes"}, ...Q.themes.map((t,i) => {
+  const d = h("button",{type:"button",className:"q-theme",textContent:t[0],onclick:()=>{ Q.theme = i; store.set("quoteTheme",i); drawQuote(); }});
+  d.style.setProperty("--sw", `linear-gradient(135deg,${t[1]},${t[2]})`); d.style.setProperty("--sa", t[3]); return d;
+}));
+const resize = step => { Q.size = Math.min(80, Math.max(34, Q.size + step)); store.set("quoteSize",Q.size); drawQuote(); };
+const qSheet = h("div",{className:"sheet",id:"quoteSheet",hidden:true,role:"dialog",ariaLabel:"صنع بطاقة اقتباس"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"صنع بطاقة اقتباس"}), btn("إغلاق", () => qSheet.hidden = true))),
+  h("div",{className:"wrap"}, qCanvas, qThemes,
+    h("div",{className:"row q-size"}, btn("A-", () => resize(-4)), btn("A+", () => resize(4))),
+    qText,
+    btn("تحميل ومشاركة البطاقة", () => sendQuote(), "main q-send"),
+    btn("نسخ النص فقط", async () => {
+      const t = qText.value.trim(); if(!t) return say("اكتب اقتباسا أولا");
+      try{ await navigator.clipboard.writeText(`«${t}»\n${book.title} • ${book.author}`); say("نُسخ النص ✓"); }catch{ qText.select(); say("تعذر النسخ، حدد النص وانسخه يدويا"); }
+    })));
+document.body.append(qSheet);
+
+function wrapLines(x, text, max){
+  const out = [];
+  text.split("\n").forEach(part => {
+    let line = "";
+    part.split(/\s+/).filter(Boolean).forEach(w => {
+      const t = line ? line + " " + w : w;
+      if(x.measureText(t).width <= max) return void (line = t);
+      if(line) out.push(line);
+      line = w;
+      while(x.measureText(line).width > max){ let n = line.length; while(n > 1 && x.measureText(line.slice(0,n)).width > max) n--; out.push(line.slice(0,n)); line = line.slice(n); }
+    });
+    if(line) out.push(line);
+  });
+  return out;
+}
+function box(x, l, t, w, ht, r){ x.beginPath(); x.moveTo(l+r,t); x.arcTo(l+w,t,l+w,t+ht,r); x.arcTo(l+w,t+ht,l,t+ht,r); x.arcTo(l,t+ht,l,t,r); x.arcTo(l,t,l+w,t,r); x.closePath(); }
+function drawQuote(){
+  const [,from,to,accent,ink,muted] = Q.themes[Q.theme], x = qCanvas.getContext("2d"), font = '"Amiri","Noto Naskh Arabic",serif';
+  [...qThemes.children].forEach((d,i) => d.setAttribute("aria-pressed", i === Q.theme));
+  const g = x.createLinearGradient(0,0,1080,1350); g.addColorStop(0,from); g.addColorStop(1,to);
+  x.fillStyle = g; x.fillRect(0,0,1080,1350);
+  // زخارف ناعمة
+  x.save(); x.fillStyle = accent; x.globalAlpha = .07;
+  [[1040,60,300],[40,1290,340]].forEach(([cx,cy,r]) => { x.beginPath(); x.arc(cx,cy,r,0,7); x.fill(); });
+  x.strokeStyle = accent; x.lineWidth = 3; x.globalAlpha = .55; box(x,44,44,992,1262,40); x.stroke();
+  x.globalAlpha = .22; box(x,62,62,956,1226,28); x.stroke(); x.restore();
+  // الشعار
+  x.direction = "ltr"; x.textAlign = "left"; x.font = "800 44px system-ui,sans-serif";
+  const a = x.measureText("rdx").width, b = x.measureText(" books").width, left = 540 - (a+b)/2;
+  x.fillStyle = accent; x.fillText("rdx", left, 150); x.fillStyle = ink; x.fillText(" books", left+a, 150);
+  // علامات الاقتباس
+  x.direction = "rtl"; x.textAlign = "center"; x.fillStyle = accent; x.font = `700 200px ${font}`;
+  x.fillText("”", 890, 330); x.fillText("“", 190, 1070);
+  // النص: يصغر تلقائيا إذا لم تتسع له البطاقة
+  const text = qText.value.trim();
+  let size = Q.size, lines;
+  do { x.font = `${size}px ${font}`; lines = wrapLines(x, text || "اقتباسك يظهر هنا", 840); } while(lines.length * size * 1.75 > 610 && (size -= 2) > 22);
+  x.fillStyle = text ? ink : muted;
+  const lh = size * 1.75, top = 620 - (lines.length * lh)/2 + lh*.68, shown = lines.slice(0, Math.floor(630/lh));
+  shown.forEach((l,i) => x.fillText(l, 540, top + i*lh));
+  // الغلاف واسم الرواية
+  x.fillStyle = accent; x.globalAlpha = .6; x.fillRect(100,1075,880,2); x.globalAlpha = 1;
+  const img = Q.cover, textRight = img ? 830 : 960;
+  if(img){
+    x.save(); box(x,860,1105,116,174,14); x.clip();
+    const s = Math.max(116/img.width, 174/img.height);
+    x.drawImage(img, 860 + (116-img.width*s)/2, 1105 + (174-img.height*s)/2, img.width*s, img.height*s); x.restore();
+  }
+  x.textAlign = img ? "right" : "center"; const tx = img ? textRight : 540;
+  x.fillStyle = ink; x.font = `700 46px ${font}`; x.fillText(book.title, tx, 1180, 700);
+  x.fillStyle = muted; x.font = `36px ${font}`; x.fillText(book.author, tx, 1245, 700);
+  qCanvas.setAttribute("aria-label", `${text} — ${book.title} • ${book.author}`);
+  // تجهيز الصورة مسبقا حتى تعمل المشاركة من أول ضغطة
+  const mine = ++Q.run; Q.blob = null;
+  try{ qCanvas.toBlob(blob => { if(mine === Q.run) Q.blob = blob; }, "image/png"); }catch{}
+}
+async function sendQuote(){
+  if(!qText.value.trim()) return say("اكتب اقتباسا أولا");
+  if(!Q.blob) return say("جار تجهيز البطاقة، اضغط مرة أخرى");
+  const file = new File([Q.blob], "rdx-quote.png", {type:"image/png"});
+  const url = URL.createObjectURL(Q.blob); h("a",{href:url,download:file.name}).click(); setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  if(navigator.canShare?.({files:[file]})){ try{ await navigator.share({files:[file]}); }catch(e){ if(e.name !== "AbortError") say("حُفظت الصورة، شاركها من التنزيلات"); } }
+  else say("حُفظت الصورة ✓");
+}
+async function openQuote(text){
+  qText.value = text.slice(0,400); Q.cover = null; qSheet.hidden = false; qSheet.scrollTop = 0; drawQuote();
+  const b = book;
+  if(b.cover){ const img = new Image(); img.onload = () => { if(b === book){ Q.cover = img; drawQuote(); } }; img.src = b.cover; }
+  try{ await document.fonts.load('56px "Amiri"', "ابجد"); await document.fonts.load('700 56px "Amiri"', "ابجد"); drawQuote(); }catch{}
+}
+const quoteBtn = h("button",{type:"button",className:"btn main",id:"quoteBtn",textContent:"❝ صنع بطاقة اقتباس",hidden:true,onclick:()=>{ quoteBtn.hidden = true; openQuote(quote); }});
 reader.append(quoteBtn);
+head.querySelector(".actions").prepend(h("button",{type:"button",className:"icon",id:"quoteOpen",textContent:"❝",title:"صنع بطاقة اقتباس",ariaLabel:"صنع بطاقة اقتباس",onclick:()=>openQuote(quote)}));
 document.addEventListener("selectionchange", () => {
   const sel = getSelection(), text = sel.toString().trim();
   if(text && art.contains(sel.anchorNode)){ quote = text; quoteBtn.hidden = false; }
   else setTimeout(() => { if(!getSelection().toString().trim()) quoteBtn.hidden = true; }, 300);
 });
-async function makeQuote(text){
-  if(text.length > 320) return say("اختر اقتباسا أقصر");
-  const c = h("canvas",{width:1080,height:1350}), x = c.getContext("2d");
-  await document.fonts.load('52px "Amiri"').catch(()=>{});
-  x.fillStyle = "#141112"; x.fillRect(0,0,1080,1350);
-  x.strokeStyle = "#c9a45c"; x.lineWidth = 4; x.strokeRect(50,50,980,1250);
-  x.direction = "rtl"; x.textAlign = "center"; x.fillStyle = "#f4ecd8"; x.font = '52px "Amiri", serif';
-  const lines = [""];
-  text.split(/\s+/).forEach(w => { const i = lines.length-1, t = lines[i] ? lines[i] + " " + w : w; if(x.measureText(t).width > 860 && lines[i]) lines.push(w); else lines[i] = t; });
-  lines.forEach((l,i) => x.fillText(l, 540, 620 - lines.length*45 + i*95));
-  x.fillStyle = "#c9a45c"; x.font = '40px "Amiri", serif';
-  x.fillText(`«${book.title}» — ${book.author}`, 540, 1160); x.fillText("rdx books", 540, 1240);
-  c.toBlob(async blob => {
-    const file = new File([blob], "quote.png", {type:"image/png"});
-    if(navigator.canShare?.({files:[file]})){ try{ await navigator.share({files:[file]}); return; }catch(e){ if(e.name === "AbortError") return; } }
-    const url = URL.createObjectURL(blob); h("a",{href:url,download:"quote.png"}).click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
-  });
-}
+new MutationObserver(() => { quote = ""; quoteBtn.hidden = true; }).observe(art, {childList:true});
 
 /* ===== دون إنترنت + الخصوصية ===== */
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
@@ -913,6 +994,14 @@ const T = `ملفي|Profil|Profile
 ابحث عن رواية أو كاتب...|Chercher un roman ou un auteur…|Search a novel or author…
 ابحث عن رواية أو كاتب…|Chercher un roman ou un auteur…|Search a novel or author…
 الكل|Tout|All
+صنع بطاقة اقتباس|Créer une carte citation|Make a quote card
+❝ صنع بطاقة اقتباس|❝ Créer une carte citation|❝ Make a quote card
+بنفسجي كلاسيك|Violet classique|Classic purple
+ذهبي داكن|Or sombre|Dark gold
+ليل هادئ|Nuit calme|Calm night
+ورق قديم|Vieux papier|Old paper
+تحميل ومشاركة البطاقة|Télécharger et partager|Download & share
+نسخ النص فقط|Copier le texte|Copy text only
 غموض|Mystère|Mystery
 خيال علمي|Science-fiction|Sci-fi
 إثارة|Thriller|Thriller
