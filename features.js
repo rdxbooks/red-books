@@ -100,12 +100,13 @@ $("#loginBtn").onclick = login;
 const statKey = b => b.id || encodeURIComponent(b.title);
 const cache = new Map();   // key -> {reads, likes, mine}
 async function fetchStats(key){
-  const [stat, total, own] = await Promise.all([
+  const [stat, total, own, rating] = await Promise.all([
     fb.fs.getDoc(fb.fs.doc(fb.db,"stats",key)),
     fb.fs.getCountFromServer(fb.fs.collection(fb.db,"stats",key,"likes")),
-    user ? fb.fs.getDoc(fb.fs.doc(fb.db,"stats",key,"likes",user.uid)) : null
+    user ? fb.fs.getDoc(fb.fs.doc(fb.db,"stats",key,"likes",user.uid)) : null,
+    fetchRating(key).catch(() => null)
   ]);
-  return {reads:stat.exists() ? stat.data().reads : 0, likes:total.data().count, mine:!!own?.exists()};
+  return {reads:stat.exists() ? stat.data().reads : 0, likes:total.data().count, mine:!!own?.exists(), rating};
 }
 function social(){
   document.querySelectorAll("#list .book").forEach(async card => {
@@ -120,7 +121,7 @@ function social(){
       row.firstChild.textContent = `👍 ${v ? v.likes : ""}`;
       row.firstChild.classList.toggle("main", !!v?.mine);
       row.firstChild.setAttribute("aria-pressed", !!v?.mine);
-      row.lastChild.textContent = v ? `👁 ${v.reads} قارئ` : "";
+      row.lastChild.textContent = v ? `👁 ${v.reads} قارئ${v.rating?.n ? ` · ⭐ ${v.rating.avg}` : ""}` : "";
     };
     draw();
     if(fb){ try{ cache.set(key, await fetchStats(key)); draw(); }catch{} }
@@ -222,6 +223,7 @@ function showBook(b){
     h("p",{className:"center muted", textContent:`${b.author} · ${b.cat} · ${b.chapters.length} فصول`}),
     h("p",{textContent:b.summary}),
     h("div",{className:"row"}, btn(+pos > 0 ? "متابعة القراءة" : "ابدأ القراءة", () => read(b), "main"), btn("🔗 مشاركة", () => share(b))),
+    rateBox(b), btn("🚩 إبلاغ عن الرواية", () => report(b)),
     h("h3",{textContent:"الفصول"}),
     ...b.chapters.map((c,i) => btn(c.title || `الفصل ${i+1}`, () => read(b, i))));
   page.hidden = false; page.scrollTop = 0; document.body.classList.add("reading");
@@ -295,6 +297,106 @@ async function makeQuote(text){
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
 $("main").append(h("p",{className:"center"}, h("a",{href:"privacy.html",className:"muted",textContent:"سياسة الخصوصية وشروط النشر"})));
 
+/* ===== التقييم ===== */
+const sub = (key, name) => fb.fs.collection(fb.db,"stats",key,name);
+async function fetchRating(key){
+  const docs = (await fb.fs.getDocs(sub(key,"ratings"))).docs;
+  const sum = docs.reduce((n,d) => n + d.data().stars, 0);
+  return {n:docs.length, avg:docs.length ? (sum/docs.length).toFixed(1) : 0, mine:docs.find(d => d.id === user?.uid)?.data().stars || 0};
+}
+function rateBox(b){
+  const info = h("p",{className:"muted center"});
+  const stars = h("div",{className:"stars"}, ...[1,2,3,4,5].map(n => h("button",{type:"button",textContent:"☆",ariaLabel:`${n} من 5`,onclick:async () => {
+    await ready;
+    if(!fb) return say(needSetup);
+    if(!user) return login();
+    try{ await fb.fs.setDoc(fb.fs.doc(fb.db,"stats",statKey(b),"ratings",user.uid), {stars:n}); await draw(); social(); }catch{ say("تعذر حفظ التقييم"); }
+  }})));
+  const draw = async () => {
+    await ready; if(!fb) return;
+    try{
+      const r = await fetchRating(statKey(b));
+      [...stars.children].forEach((s,i) => s.textContent = i < r.mine ? "★" : "☆");
+      info.textContent = r.n ? `المعدل ${r.avg} من 5 (${r.n} تقييم)` : "كن أول من يقيّم هذه الرواية";
+    }catch{}
+  };
+  draw();
+  return h("div",{}, stars, info);
+}
+
+/* ===== الإبلاغ ===== */
+async function report(b, comment){
+  await ready;
+  if(!fb) return say(needSetup);
+  if(!user) return login();
+  const reason = prompt("سبب الإبلاغ:")?.trim(); if(!reason) return;
+  try{
+    await fb.fs.addDoc(fb.fs.collection(fb.db,"reports"), {uid:user.uid, book:statKey(b), title:b.title.slice(0,120), reason:reason.slice(0,300), comment:comment?.id || "", text:(comment?.text || "").slice(0,600), at:fb.fs.serverTimestamp()});
+    say("وصل بلاغك إلى الإدارة ✓");
+  }catch{ say("تعذر إرسال البلاغ"); }
+}
+
+/* ===== التعليقات المشتركة ===== */
+const localComments = window.renderComments;
+window.renderComments = async () => {
+  if(!fb){ localComments(); return; }
+  const box = $("#commentsBox"), list = $("#commentList"), current = book;
+  box.hidden = chapter !== current.chapters.length - 1;
+  if(box.hidden) return;
+  $("#commentName").hidden = !!user;
+  list.replaceChildren(h("p",{className:"muted",textContent:"جار تحميل التعليقات…"}));
+  try{
+    const rows = (await fb.fs.getDocs(sub(statKey(current),"comments"))).docs.map(d => ({id:d.id, ...d.data()}));
+    if(book !== current) return;
+    rows.sort((a,b) => (b.at?.seconds || 0) - (a.at?.seconds || 0));
+    list.replaceChildren(...(rows.length ? rows.map(c => h("div",{className:"work comment"},
+      h("div",{}, h("b",{textContent:String(c.name || "قارئ")}), h("p",{textContent:String(c.text || "")})),
+      (isAdmin() || c.uid === user?.uid)
+        ? btn("حذف", async () => { if(!confirm("حذف التعليق؟")) return; try{ await fb.fs.deleteDoc(fb.fs.doc(fb.db,"stats",statKey(current),"comments",c.id)); window.renderComments(); }catch{ say("تعذر الحذف"); } })
+        : btn("🚩", () => report(current, c)))) : [h("p",{className:"muted",textContent:"لا توجد تعليقات بعد. كن أول من يشارك رأيه."})]));
+  }catch{ list.replaceChildren(h("p",{className:"muted",textContent:"تعذر تحميل التعليقات"})); }
+};
+let sending = false;
+$("#commentsBox").addEventListener("submit", async e => {
+  if(!fb) return;                       // دون Firebase يبقى التعليق محليا
+  e.preventDefault(); e.stopPropagation();
+  if(!user) return login();
+  const text = $("#commentText").value.trim(); if(!text || sending) return;
+  sending = true;
+  try{
+    const name = (json("profile", {}).name || user.displayName || "قارئ").slice(0,80);
+    await fb.fs.addDoc(sub(statKey(book),"comments"), {uid:user.uid, name, text:text.slice(0,600), at:fb.fs.serverTimestamp()});
+    $("#commentText").value = ""; window.renderComments();
+  }catch{ say("تعذر نشر التعليق"); }
+  sending = false;
+}, true);
+
+/* ===== لوحة المدير ===== */
+async function dashboard(){
+  heading.textContent = "لوحة المدير";
+  body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"جار التحميل…"}));
+  try{
+    const all = async name => (await fb.fs.getDocs(fb.fs.collection(fb.db,name))).docs.map(d => ({id:d.id, ...d.data()}));
+    const [stats, reports, published, pending] = await Promise.all([all("stats"), all("reports"), fetchWhere("status","published"), fetchWhere("status","pending")]);
+    const number = (label, n) => h("div",{className:"work"}, h("b",{textContent:label}), h("span",{textContent:String(n)}));
+    body.replaceChildren(btn("→ رجوع", home),
+      number("👁 مجموع القراءات", stats.reduce((n,x) => n + (x.reads || 0), 0)),
+      number("📚 روايات الكتّاب المنشورة", published.length),
+      number("⏳ بانتظار المراجعة (في صفحة الكاتب)", pending.length),
+      h("h3",{textContent:`🚩 البلاغات (${reports.length})`}),
+      ...reports.map(r => {
+        const act = async (...refs) => { try{ for(const path of refs) await fb.fs.deleteDoc(fb.fs.doc(fb.db,...path)); dashboard(); }catch{ say("تعذر تنفيذ العملية"); } };
+        const b = BOOKS.find(x => statKey(x) === r.book);
+        return h("div",{className:"work report"},
+          h("div",{}, h("b",{textContent:String(r.title || "")}), h("p",{textContent:"السبب: " + String(r.reason || "")}), r.text && h("p",{className:"muted",textContent:"التعليق: " + String(r.text)})),
+          b && btn("عرض", () => { studio.hidden = true; showBook(b); }),
+          r.comment && btn("حذف التعليق", () => confirm("حذف التعليق؟") && act(["stats",r.book,"comments",r.comment], ["reports",r.id])),
+          b?.id && !r.comment && btn("حذف الرواية", () => confirm("حذف الرواية نهائيا؟") && act(["books",b.id], ["reports",r.id])),
+          btn("تجاهل", () => act(["reports",r.id])));
+      }));
+  }catch{ body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"تعذر التحميل. تأكد من نشر القواعد الجديدة في Firebase."})); }
+}
+
 /* ===== مساحة الكاتب ===== */
 const body = h("div",{className:"wrap"});
 const heading = h("h2",{textContent:"مساحة الكاتب"});
@@ -312,6 +414,7 @@ const workRow = (title, ...buttons) => h("div",{className:"work"}, h("b",{textCo
 function home(){
   heading.textContent = "مساحة الكاتب";
   body.replaceChildren(btn("+ رواية جديدة", () => edit(newDraft()), "main"), h("h3",{textContent:"مسوداتي (محفوظة في هذا الجهاز)"}));
+  if(isAdmin()) body.prepend(btn("🛠 لوحة المدير", dashboard));
   drafts().forEach(d => body.append(workRow(d.title, btn("تعديل",()=>edit(d)), btn("حذف",()=>{ if(confirm("حذف المسودة نهائيا؟")){ store.set("drafts",JSON.stringify(drafts().filter(x=>x.key!==d.key))); home(); } }))));
   if(user){ remote("رواياتي المرسلة", "uid", user.uid, false); if(isAdmin()) remote("بانتظار المراجعة", "status", "pending", true); }
   else body.append(h("p",{className:"muted",textContent:"سجّل الدخول بحساب Google لإرسال روايتك للنشر."}), btn("دخول Google", login));
