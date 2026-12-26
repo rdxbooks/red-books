@@ -196,6 +196,105 @@ function showProfile(){
 $("#writeBtn").before(h("button",{type:"button",className:"icon",textContent:"👤",ariaLabel:"ملفي الشخصي",onclick:showProfile}));
 applyName();
 
+/* ===== صفحة الرواية والمشاركة ===== */
+const pageBody = h("div",{className:"wrap"});
+const page = h("div",{className:"sheet",hidden:true,role:"dialog",ariaLabel:"صفحة الرواية"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"عن الرواية"}), btn("إغلاق", () => closePage()))), pageBody);
+document.body.append(page);
+function closePage(){ page.hidden = true; document.body.classList.remove("reading"); }
+async function share(b){
+  const url = location.href.split(/[?#]/)[0] + "?book=" + encodeURIComponent(b.id || b.title);
+  try{
+    if(navigator.share) await navigator.share({title:b.title, text:`اقرأ رواية «${b.title}» على rdx books`, url});
+    else { await navigator.clipboard.writeText(url); say("نُسخ الرابط ✓"); }
+  }catch(e){ if(e.name !== "AbortError") say(url); }
+}
+function read(b, n){
+  closePage(); $("#search").value = ""; cat = CATS[0]; renderChips(); render();
+  if(n !== undefined) store.set("pos_" + b.title, n);
+  document.querySelector(`#list .read[data-id="${BOOKS.indexOf(b)}"]`)?.click();
+}
+function showBook(b){
+  const pos = store.get("pos_" + b.title);
+  pageBody.replaceChildren(
+    h("img",{className:"big-cover", src:b.cover, alt:"غلاف " + b.title}),
+    h("h2",{className:"center", textContent:b.title}),
+    h("p",{className:"center muted", textContent:`${b.author} · ${b.cat} · ${b.chapters.length} فصول`}),
+    h("p",{textContent:b.summary}),
+    h("div",{className:"row"}, btn(+pos > 0 ? "متابعة القراءة" : "ابدأ القراءة", () => read(b), "main"), btn("🔗 مشاركة", () => share(b))),
+    h("h3",{textContent:"الفصول"}),
+    ...b.chapters.map((c,i) => btn(c.title || `الفصل ${i+1}`, () => read(b, i))));
+  page.hidden = false; page.scrollTop = 0; document.body.classList.add("reading");
+}
+$("#list").addEventListener("click", e => {
+  const hit = e.target.closest(".cover, .info h2"); if(!hit) return;
+  showBook(BOOKS[hit.closest(".book").querySelector(".read").dataset.id]);
+});
+// فتح الرواية مباشرة من رابط المشاركة
+ready.finally(() => {
+  const wanted = new URLSearchParams(location.search).get("book"); if(!wanted) return;
+  const b = BOOKS.find(x => x.id === wanted || x.title === wanted);
+  if(b) showBook(b); else say("هذه الرواية غير متاحة");
+});
+
+/* ===== الاستماع ===== */
+const voice = window.speechSynthesis;
+if(voice){
+  let playing = false, run = 0;
+  const listen = h("button",{type:"button",className:"icon",textContent:"🔊",ariaLabel:"استماع"});
+  const stop = () => { playing = false; run++; voice.cancel(); listen.textContent = "🔊"; };
+  listen.onclick = () => {
+    if(playing) return stop();
+    const parts = [...art.querySelectorAll("h2,p")].map(p => p.textContent).filter(t => t.trim());
+    const list = voice.getVoices(), arabic = list.find(v => v.lang.toLowerCase().startsWith("ar"));
+    if(list.length && !arabic) return say("لا يوجد صوت عربي في هاتفك، أضفه من إعدادات تحويل النص إلى كلام");
+    playing = true; listen.textContent = "⏹"; const mine = ++run;
+    const next = i => {
+      if(mine !== run) return;
+      if(i >= parts.length) return stop();
+      const u = new SpeechSynthesisUtterance(parts[i]); u.lang = "ar"; if(arabic) u.voice = arabic;
+      u.onend = () => next(i+1); u.onerror = () => { if(mine === run){ stop(); say("تعذر تشغيل الصوت"); } };
+      voice.speak(u);
+    };
+    voice.cancel(); next(0);
+  };
+  head.querySelector(".actions").prepend(listen);
+  new MutationObserver(stop).observe(art, {childList:true});
+  new MutationObserver(() => { if(reader.hidden) stop(); }).observe(reader, {attributes:true, attributeFilter:["hidden"]});
+}
+
+/* ===== الاقتباسات كصورة ===== */
+let quote = "";
+const quoteBtn = h("button",{type:"button",className:"btn main",id:"quoteBtn",textContent:"🖼 شارك الاقتباس",hidden:true,onclick:()=>makeQuote(quote)});
+reader.append(quoteBtn);
+document.addEventListener("selectionchange", () => {
+  const sel = getSelection(), text = sel.toString().trim();
+  if(text && art.contains(sel.anchorNode)){ quote = text; quoteBtn.hidden = false; }
+  else setTimeout(() => { if(!getSelection().toString().trim()) quoteBtn.hidden = true; }, 300);
+});
+async function makeQuote(text){
+  if(text.length > 320) return say("اختر اقتباسا أقصر");
+  const c = h("canvas",{width:1080,height:1350}), x = c.getContext("2d");
+  await document.fonts.load('52px "Amiri"').catch(()=>{});
+  x.fillStyle = "#141112"; x.fillRect(0,0,1080,1350);
+  x.strokeStyle = "#c9a45c"; x.lineWidth = 4; x.strokeRect(50,50,980,1250);
+  x.direction = "rtl"; x.textAlign = "center"; x.fillStyle = "#f4ecd8"; x.font = '52px "Amiri", serif';
+  const lines = [""];
+  text.split(/\s+/).forEach(w => { const i = lines.length-1, t = lines[i] ? lines[i] + " " + w : w; if(x.measureText(t).width > 860 && lines[i]) lines.push(w); else lines[i] = t; });
+  lines.forEach((l,i) => x.fillText(l, 540, 620 - lines.length*45 + i*95));
+  x.fillStyle = "#c9a45c"; x.font = '40px "Amiri", serif';
+  x.fillText(`«${book.title}» — ${book.author}`, 540, 1160); x.fillText("rdx books", 540, 1240);
+  c.toBlob(async blob => {
+    const file = new File([blob], "quote.png", {type:"image/png"});
+    if(navigator.canShare?.({files:[file]})){ try{ await navigator.share({files:[file]}); return; }catch(e){ if(e.name === "AbortError") return; } }
+    const url = URL.createObjectURL(blob); h("a",{href:url,download:"quote.png"}).click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+}
+
+/* ===== دون إنترنت + الخصوصية ===== */
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+$("main").append(h("p",{className:"center"}, h("a",{href:"privacy.html",className:"muted",textContent:"سياسة الخصوصية وشروط النشر"})));
+
 /* ===== مساحة الكاتب ===== */
 const body = h("div",{className:"wrap"});
 const heading = h("h2",{textContent:"مساحة الكاتب"});
