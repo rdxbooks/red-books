@@ -159,6 +159,43 @@ $("#list").addEventListener("click", e => {
 });
 new MutationObserver(social).observe($("#list"), {childList:true}); social();
 
+/* ===== الملف الشخصي (محفوظ في هذا المتصفح) ===== */
+const profileBody = h("div",{className:"wrap"});
+const profile = h("div",{className:"sheet",hidden:true,role:"dialog",ariaLabel:"ملفي الشخصي"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"ملفي الشخصي"}), btn("إغلاق", () => closeProfile()))), profileBody);
+document.body.append(profile);
+function closeProfile(){ profile.hidden = true; document.body.classList.remove("reading"); }
+function applyName(){ const p = json("profile", {}); if(p.name && !$("#commentName").value) $("#commentName").value = p.name.slice(0,40); }
+function showProfile(){
+  const p = json("profile", {});
+  const photo = h("img",{className:"avatar", alt:"صورتي", hidden:!p.photo}); if(p.photo) photo.src = p.photo;
+  const file = h("input",{type:"file", accept:"image/*", ariaLabel:"صورة الملف الشخصي", onchange:async e => {
+    try{ p.photo = await shrink(e.target.files[0]); photo.src = p.photo; photo.hidden = false; }catch{ say("تعذر قراءة الصورة"); }
+  }});
+  const name = h("input",{value:p.name || user?.displayName || "", placeholder:"اسمك", maxLength:80});
+  const bio = h("textarea",{value:p.bio || "", placeholder:"نبذة عنك", maxLength:300, rows:3});
+  const save = btn("حفظ", () => {
+    Object.assign(p, {name:name.value.trim(), bio:bio.value.trim()});
+    const text = JSON.stringify(p); store.set("profile", text);
+    say(store.get("profile") === text ? "حُفظ ملفك ✓" : "⚠️ تعذر الحفظ");
+    $("#commentName").value = ""; applyName();
+  }, "main");
+  const section = (title, books, empty) => [h("h3",{textContent:`${title} (${books.length})`}),
+    ...(books.length ? books.map(b => h("div",{className:"work"}, h("b",{textContent:b.title}), btn("اقرأ", () => {
+      closeProfile(); document.querySelector(`#list .read[data-id="${BOOKS.indexOf(b)}"]`)?.click();
+    }))) : [h("p",{className:"muted",textContent:empty})])];
+  const favs = json("favs", []);
+  profileBody.replaceChildren(photo, h("label",{textContent:"صورتي"}), file, name, bio, save,
+    h("p",{className:"muted",textContent:`${user ? user.email + " · " : ""}مسوداتي: ${json("drafts", []).length}`}),
+    ...section("📖 قرأتها", BOOKS.filter(b => store.get("pos_" + b.title) !== null), "لم تبدأ أي رواية بعد"),
+    ...section("❤️ المفضلة", BOOKS.filter(b => favs.includes(b.title)), "أضف رواية بالضغط على القلب"));
+  // البطاقات المفلترة تبقى في الصفحة، لذلك يعمل زر «اقرأ» حتى مع البحث بعد مسحه
+  $("#search").value = ""; cat = CATS[0]; renderChips(); render();
+  profile.hidden = false; document.body.classList.add("reading");
+}
+$("#writeBtn").before(h("button",{type:"button",className:"icon",textContent:"👤",ariaLabel:"ملفي الشخصي",onclick:showProfile}));
+applyName();
+
 /* ===== مساحة الكاتب ===== */
 const body = h("div",{className:"wrap"});
 const heading = h("h2",{textContent:"مساحة الكاتب"});
@@ -171,7 +208,7 @@ function keep(d){
   const text = JSON.stringify(all); store.set("drafts", text);
   return store.get("drafts") === text;
 }
-const newDraft = () => ({key:Date.now().toString(36), title:"", author:user?.displayName||"", summary:"", cat:CATS[1], cover:"", chapters:[{title:"الفصل الأول",text:""}]});
+const newDraft = () => ({key:Date.now().toString(36), title:"", author:json("profile", {}).name||user?.displayName||"", summary:"", cat:CATS[1], cover:"", chapters:[{title:"الفصل الأول",text:""}]});
 const workRow = (title, ...buttons) => h("div",{className:"work"}, h("b",{textContent:title||"بلا عنوان"}), ...buttons);
 function home(){
   heading.textContent = "مساحة الكاتب";
