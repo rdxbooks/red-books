@@ -296,5 +296,6 @@ function edit(d){
     h("div",{className:"row"}, btn("معاينة",()=>preview(readable(d))), send));
   show(0);
 }
+$("#writeBtn").textContent = "✍️";
 $("#writeBtn").onclick = () => { studio.hidden = false; document.body.classList.add("reading"); home(); };
 })();
