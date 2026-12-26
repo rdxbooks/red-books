@@ -43,7 +43,10 @@ window.showChapter = n => {
   if(opening){ opening = false; const saved = +store.get(key) || 0; if(saved > 0 && saved < book.chapters.length){ n = saved; say("تابعنا من حيث توقفت"); } }
   original(n); store.set(key, n); progress.style.width = 0;
 };
-$("#list").addEventListener("click", e => { if(e.target.closest(".read")) opening = true; }, true);
+$("#list").addEventListener("click", e => {
+  const hit = e.target.closest(".read"); if(!hit) return;
+  opening = true; const b = BOOKS[hit.dataset.id]; store.set("seen_" + (b.id || encodeURIComponent(b.title)), b.chapters.length);
+}, true);
 
 /* ===== المفضلة ===== */
 let onlyFav = false;
@@ -72,10 +75,11 @@ const ready = (async () => {
   fb = {au, fs, auth: au.getAuth(app), db: fs.getFirestore(app)};
   au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول Google"; if(!studio.hidden) home(); social(); });
   try{ await loadPublished(); }catch{}
-  social();
+  social(); feature();
 })().catch(() => say("تعذر الاتصال بخدمة الحسابات"));
 const clean = d => ({
   title:String(d.title||""), author:String(d.author||""), summary:String(d.summary||""), cat:String(d.cat||"أدب"),
+  ongoing: d.ongoing === true,
   cover: /^data:image\/(jpeg|png|webp);base64,/.test(d.cover) ? d.cover : "",
   chapters:(Array.isArray(d.chapters)?d.chapters:[]).map(c => ({title:String(c?.title||""), text:String(c?.text||"")}))
 });
@@ -83,7 +87,7 @@ const readable = d => { const c = clean(d); return {...c, chapters:c.chapters.ma
 const fetchWhere = async (field, value) => (await fb.fs.getDocs(fb.fs.query(fb.fs.collection(fb.db,"books"), fb.fs.where(field,"==",value)))).docs.map(d => ({id:d.id, ...d.data()}));
 async function loadPublished(){
   const rows = await fetchWhere("status","published");
-  rows.forEach(d => { const b = {...readable(d), id:d.id}; if(b.chapters.length) BOOKS.push(b); });
+  rows.forEach(d => { const b = {...readable(d), id:d.id, uid:d.uid}; if(b.chapters.length) BOOKS.push(b); });
   render();
 }
 async function login(){
@@ -123,6 +127,11 @@ function social(){
       row.firstChild.setAttribute("aria-pressed", !!v?.mine);
       row.lastChild.textContent = v ? `👁 ${v.reads} قارئ${v.rating?.n ? ` · ⭐ ${v.rating.avg}` : ""}` : "";
     };
+    let badge = card.querySelector(".badge");
+    if(!badge){ badge = h("span",{className:"badge"}); card.querySelector(".info h2").after(badge); }
+    const seen = +store.get("seen_" + key);
+    badge.textContent = seen && b.chapters.length > seen ? "🆕 فصل جديد" : b.ongoing ? "✍️ مستمرة" : "";
+    badge.hidden = !badge.textContent;
     draw();
     if(fb){ try{ cache.set(key, await fetchStats(key)); draw(); }catch{} }
   });
@@ -189,6 +198,7 @@ function showProfile(){
   profileBody.replaceChildren(photo, h("label",{textContent:"صورتي"}), file, name, bio, save,
     h("p",{className:"muted",textContent:`${user ? user.email + " · " : ""}مسوداتي: ${json("drafts", []).length}`}),
     ...section("📖 قرأتها", BOOKS.filter(b => store.get("pos_" + b.title) !== null), "لم تبدأ أي رواية بعد"),
+    ...section("🔔 كتّاب أتابعهم: رواياتهم", BOOKS.filter(b => json("following", []).includes(authorKey(b))), "تابع كاتبا من صفحة روايته"),
     ...section("❤️ المفضلة", BOOKS.filter(b => favs.includes(b.title)), "أضف رواية بالضغط على القلب"));
   // البطاقات المفلترة تبقى في الصفحة، لذلك يعمل زر «اقرأ» حتى مع البحث بعد مسحه
   $("#search").value = ""; cat = CATS[0]; renderChips(); render();
@@ -216,16 +226,19 @@ function read(b, n){
   document.querySelector(`#list .read[data-id="${BOOKS.indexOf(b)}"]`)?.click();
 }
 function showBook(b){
+  store.set("seen_" + statKey(b), b.chapters.length); social();
   const pos = store.get("pos_" + b.title);
-  pageBody.replaceChildren(
+  pageBody.replaceChildren(...[
     h("img",{className:"big-cover", src:b.cover, alt:"غلاف " + b.title}),
     h("h2",{className:"center", textContent:b.title}),
     h("p",{className:"center muted", textContent:`${b.author} · ${b.cat} · ${b.chapters.length} فصول`}),
     h("p",{textContent:b.summary}),
+    b.ongoing && h("p",{className:"muted center",textContent:"✍️ رواية مستمرة، تابع الكاتب لتعرف بالفصول الجديدة"}),
+    followBox(b), isAdmin() && btn("⭐ اجعلها الرواية المميزة", () => setFeatured(b)),
     h("div",{className:"row"}, btn(+pos > 0 ? "متابعة القراءة" : "ابدأ القراءة", () => read(b), "main"), btn("🔗 مشاركة", () => share(b))),
     rateBox(b), btn("🚩 إبلاغ عن الرواية", () => report(b)),
     h("h3",{textContent:"الفصول"}),
-    ...b.chapters.map((c,i) => btn(c.title || `الفصل ${i+1}`, () => read(b, i))));
+    ...b.chapters.map((c,i) => btn(c.title || `الفصل ${i+1}`, () => read(b, i)))].filter(Boolean));
   page.hidden = false; page.scrollTop = 0; document.body.classList.add("reading");
 }
 $("#list").addEventListener("click", e => {
@@ -377,12 +390,22 @@ async function dashboard(){
   body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"جار التحميل…"}));
   try{
     const all = async name => (await fb.fs.getDocs(fb.fs.collection(fb.db,name))).docs.map(d => ({id:d.id, ...d.data()}));
-    const [stats, reports, published, pending] = await Promise.all([all("stats"), all("reports"), fetchWhere("status","published"), fetchWhere("status","pending")]);
+    const [stats, reports, updates, published, pending] = await Promise.all([all("stats"), all("reports"), all("updates"), fetchWhere("status","published"), fetchWhere("status","pending")]);
     const number = (label, n) => h("div",{className:"work"}, h("b",{textContent:label}), h("span",{textContent:String(n)}));
     body.replaceChildren(btn("→ رجوع", home),
       number("👁 مجموع القراءات", stats.reduce((n,x) => n + (x.reads || 0), 0)),
       number("📚 روايات الكتّاب المنشورة", published.length),
       number("⏳ بانتظار المراجعة (في صفحة الكاتب)", pending.length),
+      h("h3",{textContent:`📝 تحديثات بانتظار المراجعة (${updates.length})`}),
+      ...updates.map(u => {
+        const act = async approve => { try{
+          if(approve) await fb.fs.updateDoc(fb.fs.doc(fb.db,"books",u.id), {...clean(u), author:String(u.author), status:"published"});
+          await fb.fs.deleteDoc(fb.fs.doc(fb.db,"updates",u.id));
+          if(approve){ const b = BOOKS.find(x => x.id === u.id); if(b) Object.assign(b, readable(u)); render(); }
+          dashboard();
+        }catch{ say("تعذر تنفيذ العملية"); } };
+        return workRow(u.title, btn("قراءة",()=>preview(readable(u))), btn("نشر",()=>act(true),"main"), btn("رفض",()=>confirm("رفض التحديث؟") && act(false)));
+      }),
       h("h3",{textContent:`🚩 البلاغات (${reports.length})`}),
       ...reports.map(r => {
         const act = async (...refs) => { try{ for(const path of refs) await fb.fs.deleteDoc(fb.fs.doc(fb.db,...path)); dashboard(); }catch{ say("تعذر تنفيذ العملية"); } };
@@ -397,6 +420,71 @@ async function dashboard(){
   }catch{ body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"تعذر التحميل. تأكد من نشر القواعد الجديدة في Firebase."})); }
 }
 
+/* ===== متابعة الكاتب ===== */
+const authorKey = b => b.uid || encodeURIComponent(b.author);
+const followers = key => fb.fs.collection(fb.db,"follows",key,"by");
+function followBox(b){
+  const key = authorKey(b);
+  const button = btn("➕ متابعة الكاتب", async () => {
+    await ready;
+    if(!fb) return say(needSetup);
+    if(!user) return login();
+    button.disabled = true;
+    try{
+      const ref = fb.fs.doc(fb.db,"follows",key,"by",user.uid), on = (await fb.fs.getDoc(ref)).exists();
+      if(on) await fb.fs.deleteDoc(ref); else await fb.fs.setDoc(ref, {at:fb.fs.serverTimestamp()});
+      const list = json("following", []).filter(k => k !== key); if(!on) list.push(key);
+      store.set("following", JSON.stringify(list));
+      await draw();
+    }catch{ say("تعذرت المتابعة"); }
+    button.disabled = false;
+  });
+  const draw = async () => {
+    await ready; if(!fb) return;
+    try{
+      const [count, own] = await Promise.all([fb.fs.getCountFromServer(followers(key)), user ? fb.fs.getDoc(fb.fs.doc(fb.db,"follows",key,"by",user.uid)) : null]);
+      button.textContent = `${own?.exists() ? "✓ تتابع" : "➕ متابعة"} ${b.author} · ${count.data().count}`;
+    }catch{}
+  };
+  draw();
+  return button;
+}
+
+/* ===== إحصاءات الكاتب ===== */
+async function authorStats(r){
+  heading.textContent = "إحصاءات الرواية";
+  body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"جار التحميل…"}));
+  try{
+    const [s, rating, comments, fans] = await Promise.all([fetchStats(r.id), fetchRating(r.id), fb.fs.getCountFromServer(sub(r.id,"comments")), fb.fs.getCountFromServer(followers(r.uid))]);
+    const number = (label, n) => h("div",{className:"work"}, h("b",{textContent:label}), h("span",{textContent:String(n)}));
+    body.replaceChildren(btn("→ رجوع", home), h("h3",{textContent:String(r.title)}),
+      number("👁 القرّاء", s.reads), number("👍 الإعجابات", s.likes), number("⭐ التقييم", rating.n ? `${rating.avg} (${rating.n})` : "لا يوجد بعد"),
+      number("💬 التعليقات", comments.data().count), number("🔔 متابعوك", fans.data().count));
+  }catch{ body.replaceChildren(btn("→ رجوع", home), h("p",{textContent:"تعذر التحميل"})); }
+}
+
+/* ===== الرواية المميزة ===== */
+const hero = h("section",{id:"hero",hidden:true});
+$("#list").before(hero);
+async function feature(){
+  if(!fb) return;
+  try{
+    const chosen = await fb.fs.getDoc(fb.fs.doc(fb.db,"settings","featured")).catch(() => null);
+    let b = chosen?.exists() && BOOKS.find(x => statKey(x) === chosen.data().book);
+    let label = "⭐ رواية مميزة";
+    if(!b){
+      const top = (await fb.fs.getDocs(fb.fs.collection(fb.db,"stats"))).docs.sort((x,y) => (y.data().reads||0) - (x.data().reads||0));
+      b = top.map(d => BOOKS.find(x => statKey(x) === d.id)).find(Boolean); label = "🔥 الأكثر قراءة";
+    }
+    hero.hidden = !b; if(!b) return;
+    hero.replaceChildren(h("img",{src:b.cover, alt:""}),
+      h("div",{}, h("small",{textContent:label}), h("h2",{textContent:b.title}), h("p",{textContent:b.summary}), btn("اكتشفها", () => showBook(b), "main")));
+  }catch{}
+}
+async function setFeatured(b){
+  try{ await fb.fs.setDoc(fb.fs.doc(fb.db,"settings","featured"), {book:statKey(b)}); say("صارت الرواية المميزة ✓"); feature(); }catch{ say("تعذر الحفظ"); }
+}
+
 /* ===== مساحة الكاتب ===== */
 const body = h("div",{className:"wrap"});
 const heading = h("h2",{textContent:"مساحة الكاتب"});
@@ -409,7 +497,7 @@ function keep(d){
   const text = JSON.stringify(all); store.set("drafts", text);
   return store.get("drafts") === text;
 }
-const newDraft = () => ({key:Date.now().toString(36), title:"", author:json("profile", {}).name||user?.displayName||"", summary:"", cat:CATS[1], cover:"", chapters:[{title:"الفصل الأول",text:""}]});
+const newDraft = () => ({ongoing:false, key:Date.now().toString(36), title:"", author:json("profile", {}).name||user?.displayName||"", summary:"", cat:CATS[1], cover:"", chapters:[{title:"الفصل الأول",text:""}]});
 const workRow = (title, ...buttons) => h("div",{className:"work"}, h("b",{textContent:title||"بلا عنوان"}), ...buttons);
 function home(){
   heading.textContent = "مساحة الكاتب";
@@ -427,7 +515,12 @@ async function remote(label, field, value, review){
     rows.forEach(r => {
       const act = async fn => { try{ await fn(fb.fs.doc(fb.db,"books",r.id)); home(); }catch{ say("تعذر تنفيذ العملية"); } };
       box.append(workRow(r.title + (r.status==="published" ? " ✅" : " ⏳"),
-        review ? btn("قراءة",()=>preview(readable(r))) : btn("تعديل",()=>edit({...clean(r), key:r.id, remoteId:r.id})),
+        review ? btn("قراءة",()=>preview(readable(r))) : btn("تعديل", async () => {
+          let latest = r;
+          try{ const u = await fb.fs.getDoc(fb.fs.doc(fb.db,"updates",r.id)); if(u.exists()) latest = u.data(); }catch{}
+          edit({...clean(latest), key:r.id, remoteId:r.id});
+        }),
+        !review && r.status === "published" && btn("📊", () => authorStats(r)),
         review && btn("نشر",()=>act(ref=>fb.fs.updateDoc(ref,{status:"published"})),"main"),
         btn(review?"رفض":"حذف",()=>confirm("تأكيد الحذف؟") && act(ref=>fb.fs.deleteDoc(ref)))));
     });
@@ -461,6 +554,7 @@ function edit(d){
   const summary = h("textarea",{value:d.summary, placeholder:"ملخص الرواية", maxLength:600, rows:3, oninput:e=>{ d.summary=e.target.value; save(); }});
   const cat = h("select",{ariaLabel:"التصنيف", onchange:e=>{ d.cat=e.target.value; save(); }}, ...CATS.slice(1).map(c=>h("option",{textContent:c})));
   cat.value = d.cat;
+  const serial = h("input",{type:"checkbox", checked:!!d.ongoing, onchange:e=>{ d.ongoing=e.target.checked; save(); }});
   const img = h("img",{className:"cover-preview", alt:"الغلاف", hidden:!d.cover}); if(d.cover) img.src = d.cover;
   const cover = h("input",{type:"file", accept:"image/*", ariaLabel:"صورة الغلاف", onchange:async e=>{ try{ d.cover = await shrink(e.target.files[0]); img.src=d.cover; img.hidden=false; save(); }catch{ say("تعذر قراءة الصورة"); } }});
   const list = h("select",{ariaLabel:"الفصل", onchange:e=>show(+e.target.value)});
@@ -486,13 +580,18 @@ function edit(d){
     if(new TextEncoder().encode(JSON.stringify(data)).length > 950000) return say("الرواية كبيرة جدا، قسّمها إلى جزأين");
     send.disabled = true;
     try{
-      if(d.remoteId) await fb.fs.setDoc(fb.fs.doc(fb.db,"books",d.remoteId), data);
+      if(d.remoteId){
+        const current = await fb.fs.getDoc(fb.fs.doc(fb.db,"books",d.remoteId));
+        // المنشورة تبقى ظاهرة، والتعديل ينتظر المراجعة على حدة
+        const place = current.exists() && current.data().status === "published" ? "updates" : "books";
+        await fb.fs.setDoc(fb.fs.doc(fb.db,place,d.remoteId), data);
+      }
       else d.remoteId = (await fb.fs.addDoc(fb.fs.collection(fb.db,"books"), data)).id;
       keep(d); say("أُرسلت روايتك للمراجعة ✓");
     }catch{ say("تعذر الإرسال، حاول لاحقا"); }
     send.disabled = false;
   }, "main");
-  body.replaceChildren(btn("→ رجوع", home), input("title","عنوان الرواية",120), input("author","اسم الكاتب",80), summary, cat, h("label",{textContent:"صورة الغلاف"}), cover, img,
+  body.replaceChildren(btn("→ رجوع", home), input("title","عنوان الرواية",120), input("author","اسم الكاتب",80), summary, cat, h("label",{className:"check"}, serial, " رواية على حلقات (مستمرة)"), h("label",{textContent:"صورة الغلاف"}), cover, img,
     h("div",{className:"row"}, list, btn("+ فصل",()=>{ d.chapters.push({title:`الفصل ${d.chapters.length+1}`,text:""}); show(d.chapters.length-1); }), btn("▲",()=>move(-1)), btn("▼",()=>move(1)), btn("حذف الفصل",()=>{ if(d.chapters.length>1 && confirm("حذف هذا الفصل؟")){ d.chapters.splice(i,1); show(Math.max(0,i-1)); } })),
     name, tools, area, status,
     h("div",{className:"row"}, btn("معاينة",()=>preview(readable(d))), send));
