@@ -1,5 +1,18 @@
 "use strict";
 (() => {
+const ICONS = {
+  heart:'<path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.500 4.500 0 0 1 8 2.500C20 15.400 12 20 12 20z"/>',
+  eye:'<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  star:'<path d="m12 3 2.700 5.700 6.300.800-4.600 4.300 1.200 6.200-5.600-3.100L6.400 20l1.200-6.200L3 9.500l6.300-.800z"/>',
+  bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
+  tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.500" cy="7.500" r="1"/>',
+  write:'<path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7"/><path d="M18 3l3 3-9 9H9v-3z"/>',
+  chat:'<path d="M14 9a2 2 0 0 1-2 2H7l-4 3V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z"/><path d="M18 9h1a2 2 0 0 1 2 2v10l-4-3h-5a2 2 0 0 1-2-2v-1"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M5 19l1.500-1.500M17.500 6.500 19 5"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  send:'<path d="M21 3 3 10l7 3 3 7z"/><path d="m10 13 4-4"/>'
+};
+const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const CFG = window.RDX_CONFIG || {firebase:{}};
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
 const h = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids.filter(Boolean)); return el; };
@@ -53,11 +66,12 @@ let onlyFav = false;
 function decorate(){
   const favs = json("favs", []);
   document.querySelectorAll("#list .book").forEach(card => {
+    if(!card.querySelector(".foot")) return;
     const title = card.querySelector("h2").textContent;
     let b = card.querySelector(".fav");
-    if(!b){ b = h("button",{type:"button",className:"fav",ariaLabel:"المفضلة",onclick:()=>{ const f=json("favs",[]); store.set("favs", JSON.stringify(f.includes(title)?f.filter(x=>x!==title):[...f,title])); decorate(); }}); card.querySelector(".info").prepend(b); }
-    const on = favs.includes(title), mark = on ? "❤️" : "🤍";
-    if(b.textContent !== mark) b.textContent = mark;
+    if(!b){ b = h("button",{type:"button",className:"fav",ariaLabel:"المفضلة",onclick:()=>{ const f=json("favs",[]); store.set("favs", JSON.stringify(f.includes(title)?f.filter(x=>x!==title):[...f,title])); decorate(); }}); card.querySelector(".foot").append(b); }
+    const on = favs.includes(title);
+    if(b.getAttribute("aria-pressed") !== String(on)){ b.innerHTML = icon("bookmark"); b.setAttribute("aria-pressed", on); }
     card.toggleAttribute("data-hide", onlyFav && !on);
   });
 }
@@ -114,23 +128,25 @@ async function fetchStats(key){
 }
 function social(){
   document.querySelectorAll("#list .book").forEach(async card => {
+    if(!card.querySelector(".foot")) return;
     const b = BOOKS[card.querySelector(".read").dataset.id], key = statKey(b);
     let row = card.querySelector(".social");
     if(!row){
       row = h("div",{className:"row social"}, h("button",{type:"button",className:"btn like",onclick:()=>like(b)}), h("span",{className:"muted reads"}));
-      card.querySelector(".read").before(row);
+      card.querySelector(".stats").append(row);
     }
     const draw = () => {
       const v = cache.get(key);
-      row.firstChild.textContent = `👍 ${v ? v.likes : ""}`;
+      row.firstChild.innerHTML = `${icon("heart")}<b>${v ? Number(v.likes) : ""}</b><span>إعجاب</span>`;
       row.firstChild.classList.toggle("main", !!v?.mine);
       row.firstChild.setAttribute("aria-pressed", !!v?.mine);
-      row.lastChild.textContent = v ? `👁 ${v.reads} قارئ${v.rating?.n ? ` · ⭐ ${v.rating.avg}` : ""}` : "";
+      row.lastChild.innerHTML = v ? `${icon("eye")}<b>${Number(v.reads)}</b><span>قراء</span>` + (v.rating?.n ? `${icon("star")}<b>${Number(v.rating.avg)}</b>` : "") : "";
+      if(v) card.style.order = -v.reads;
     };
     let badge = card.querySelector(".badge");
-    if(!badge){ badge = h("span",{className:"badge"}); card.querySelector(".info h2").after(badge); }
+    if(!badge){ badge = h("span",{className:"badge"}); card.querySelector(".state").append(badge); }
     const seen = +store.get("seen_" + key);
-    badge.textContent = seen && b.chapters.length > seen ? "🆕 فصل جديد" : b.ongoing ? "✍️ مستمرة" : "";
+    badge.textContent = seen && b.chapters.length > seen ? "فصل جديد" : "";
     badge.hidden = !badge.textContent;
     draw();
     if(fb){ try{ cache.set(key, await fetchStats(key)); draw(); }catch{} }
@@ -413,7 +429,7 @@ async function dashboard(){
         return h("div",{className:"work report"},
           h("div",{}, h("b",{textContent:String(r.title || "")}), h("p",{textContent:"السبب: " + String(r.reason || "")}), r.text && h("p",{className:"muted",textContent:"التعليق: " + String(r.text)})),
           b && btn("عرض", () => { studio.hidden = true; showBook(b); }),
-          r.comment && btn("حذف التعليق", () => confirm("حذف التعليق؟") && act(["stats",r.book,"comments",r.comment], ["reports",r.id])),
+          r.comment && btn("حذف التعليق", () => confirm("حذف التعليق؟") && act(r.book === "chat" ? ["chat",r.comment] : ["stats",r.book,"comments",r.comment], ["reports",r.id])),
           b?.id && !r.comment && btn("حذف الرواية", () => confirm("حذف الرواية نهائيا؟") && act(["books",b.id], ["reports",r.id])),
           btn("تجاهل", () => act(["reports",r.id])));
       }));
@@ -472,10 +488,6 @@ async function feature(){
     const chosen = await fb.fs.getDoc(fb.fs.doc(fb.db,"settings","featured")).catch(() => null);
     let b = chosen?.exists() && BOOKS.find(x => statKey(x) === chosen.data().book);
     let label = "⭐ رواية مميزة";
-    if(!b){
-      const top = (await fb.fs.getDocs(fb.fs.collection(fb.db,"stats"))).docs.sort((x,y) => (y.data().reads||0) - (x.data().reads||0));
-      b = top.map(d => BOOKS.find(x => statKey(x) === d.id)).find(Boolean); label = "🔥 الأكثر قراءة";
-    }
     hero.hidden = !b; if(!b) return;
     hero.replaceChildren(h("img",{src:b.cover, alt:""}),
       h("div",{}, h("small",{textContent:label}), h("h2",{textContent:b.title}), h("p",{textContent:b.summary}), btn("اكتشفها", () => showBook(b), "main")));
@@ -552,7 +564,7 @@ function edit(d){
   };
   const input = (key, placeholder, max) => h("input",{value:d[key], placeholder, maxLength:max, oninput:e=>{ d[key]=e.target.value; save(); }});
   const summary = h("textarea",{value:d.summary, placeholder:"ملخص الرواية", maxLength:600, rows:3, oninput:e=>{ d.summary=e.target.value; save(); }});
-  const cat = h("select",{ariaLabel:"التصنيف", onchange:e=>{ d.cat=e.target.value; save(); }}, ...CATS.slice(1).map(c=>h("option",{textContent:c})));
+  const cat = h("select",{ariaLabel:"التصنيف", onchange:e=>{ d.cat=e.target.value; save(); }}, ...CATS.slice(1).map(c=>h("option",{textContent:c, value:c})));
   cat.value = d.cat;
   const serial = h("input",{type:"checkbox", checked:!!d.ongoing, onchange:e=>{ d.ongoing=e.target.checked; save(); }});
   const img = h("img",{className:"cover-preview", alt:"الغلاف", hidden:!d.cover}); if(d.cover) img.src = d.cover;
@@ -599,4 +611,245 @@ function edit(d){
 }
 $("#writeBtn").textContent = "✍️";
 $("#writeBtn").onclick = () => { studio.hidden = false; document.body.classList.add("reading"); home(); };
+
+/* ===================== الواجهة الجديدة ===================== */
+/* بطاقات Key-Value */
+window.renderChips = () => {
+  const el = $("#chips");
+  el.replaceChildren(...CATS.map(c => { const b = h("button",{type:"button",className:"chip",textContent:c}); b.dataset.cat = c; b.setAttribute("aria-pressed", c === cat); return b; }));
+  el.onclick = e => {
+    const chip = e.target.closest(".chip"); if(!chip) return;
+    cat = chip.dataset.cat;
+    el.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === chip));
+    render();
+  };
+};
+window.render = () => {
+  const q = norm($("#search").value);
+  const found = BOOKS.map((b,i) => [b,i]).filter(([b]) => (cat === CATS[0] || b.cat === cat) && norm(b.title + " " + b.author).includes(q));
+  const row = (label, value, cls = "") => `<div class="kv"><dt>${label}</dt><dd class="${cls}">${value}</dd></div>`;
+  $("#list").innerHTML = found.map(([b,i]) => `
+    <div class="book">
+      <div class="cover"><img src="${esc(b.cover)}" alt="${esc(b.title)}" loading="lazy"></div>
+      <div class="info">
+        <h2 dir="auto">${esc(b.title)}</h2>
+        <dl>
+          ${row("الكاتب", `<bdi>${esc(b.author)}</bdi>`)}
+          ${row("الفصول", b.chapters.length)}
+          ${row("الحالة", `<span class="pill ${b.ongoing ? "on" : ""}">${b.ongoing ? "مستمرة" : "مكتملة"}</span>`, "state")}
+          ${row("التصنيف", `${icon("tag")}<span>${esc(b.cat)}</span>`)}
+        </dl>
+      </div>
+      <p class="summary" dir="auto">${esc(b.summary)}</p>
+      <div class="foot">
+        <button type="button" class="discover">اكتشفها</button>
+        <div class="stats"></div>
+        <button type="button" class="read" data-id="${i}" hidden></button>
+      </div>
+    </div>`).join("") || `<p class="empty">لا توجد نتائج مطابقة.</p>`;
+  requestAnimationFrame(() => document.querySelectorAll("#list .summary").forEach(p => p.classList.toggle("more", p.scrollHeight > p.clientHeight + 2)));
+};
+$("#search").oninput = () => render();
+$("#list").addEventListener("click", e => {
+  const b = e.target.closest(".discover"); if(b) showBook(BOOKS[b.closest(".book").querySelector(".read").dataset.id]);
+});
+const heading2 = h("h2",{className:"section",textContent:"الأكثر قراءة"});
+$("#list").before(heading2);
+
+/* هيكل التحميل */
+const skeleton = h("div",{id:"skeleton",ariaHidden:"true"});
+skeleton.innerHTML = '<div class="sk"><i></i><div><b></b><b></b><b></b><b></b></div></div>'.repeat(2);
+$("#list").before(skeleton);
+document.body.classList.add("loading");
+const loaded = () => document.body.classList.remove("loading");
+ready.finally(loaded); setTimeout(loaded, 4000);
+
+/* الدردشة الجماعية */
+const messages = h("div",{id:"messages",ariaLive:"polite"});
+const chatInput = h("input",{placeholder:"اكتب رسالة…",maxLength:500,autocomplete:"off"});
+const chatForm = h("form",{id:"chatForm"}, chatInput, h("button",{type:"submit",className:"btn main",ariaLabel:"إرسال"}));
+chatForm.lastChild.innerHTML = icon("send");
+const chat = h("div",{className:"sheet",id:"chat",hidden:true,role:"dialog",ariaLabel:"الدردشة الجماعية"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"الدردشة الجماعية"}), btn("إغلاق", () => closeSheets()))), messages, chatForm);
+document.body.append(chat);
+let unsubscribe = null, lastSent = 0;
+const notice = (text, action) => messages.replaceChildren(h("div",{className:"notice"}, h("p",{textContent:text}), action));
+async function openChat(){
+  chat.hidden = false; document.body.classList.add("reading");
+  notice("جار التحميل…");
+  await ready;
+  unsubscribe?.(); unsubscribe = null;
+  if(chat.hidden) return;
+  chatForm.hidden = !user;
+  if(!fb) return notice(needSetup);
+  if(!user) return notice("سجّل الدخول للمشاركة في الدردشة", btn("دخول Google", async () => { await login(); if(user) openChat(); }, "main"));
+  const q = fb.fs.query(fb.fs.collection(fb.db,"chat"), fb.fs.orderBy("at","desc"), fb.fs.limit(100));
+  unsubscribe = fb.fs.onSnapshot(q, snap => {
+    const rows = snap.docs.map(d => ({id:d.id, ...d.data()})).reverse();
+    if(!rows.length) return notice("لا توجد رسائل بعد. ابدأ الحديث!");
+    messages.replaceChildren(...rows.map(m => {
+      const mine = m.uid === user?.uid;
+      const time = m.at?.toDate ? m.at.toDate().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}) : "";
+      return h("div",{className:"msg" + (mine ? " mine" : "")},
+        h("b",{textContent:String(m.name || "قارئ")}), h("p",{textContent:String(m.text || ""),dir:"auto"}),
+        h("div",{className:"meta"}, h("small",{textContent:time}),
+          (mine || isAdmin()) && h("button",{type:"button",textContent:"حذف",onclick:async () => { if(confirm("حذف الرسالة؟")) try{ await fb.fs.deleteDoc(fb.fs.doc(fb.db,"chat",m.id)); }catch{ say("تعذر الحذف"); } }}),
+          !mine && h("button",{type:"button",textContent:"إبلاغ",onclick:() => report({id:"chat",title:"الدردشة الجماعية"}, m)})));
+    }));
+    messages.scrollTop = messages.scrollHeight;
+  }, () => notice("تعذر تحميل الدردشة. تأكد من نشر القواعد الجديدة."));
+}
+chatForm.onsubmit = async e => {
+  e.preventDefault();
+  const text = chatInput.value.trim(); if(!text || !user || Date.now() - lastSent < 2000) return;
+  lastSent = Date.now(); chatInput.value = "";
+  try{ await fb.fs.addDoc(fb.fs.collection(fb.db,"chat"), {uid:user.uid, name:(json("profile",{}).name || user.displayName || "قارئ").slice(0,80), text:text.slice(0,500), at:fb.fs.serverTimestamp()}); }
+  catch{ chatInput.value = text; say("تعذر إرسال الرسالة"); }
+};
+new MutationObserver(() => { if(chat.hidden){ unsubscribe?.(); unsubscribe = null; } }).observe(chat, {attributes:true, attributeFilter:["hidden"]});
+
+/* الشريط السفلي */
+const sheets = [studio, profile, page, chat];
+function closeSheets(){ sheets.forEach(x => x.hidden = true); document.body.classList.remove("reading"); }
+const tab = (name, label, onclick) => { const b = h("button",{type:"button",className:"tab",onclick}); b.innerHTML = `${icon(name)}<span>${label}</span>`; return b; };
+const themeBtn = document.querySelector("body>header .theme");
+const tabs = {
+  write: tab("write","اكتب", () => { const open = !studio.hidden; closeSheets(); if(!open) $("#writeBtn").click(); }),
+  chat: tab("chat","الدردشة الجماعية", () => { const open = !chat.hidden; closeSheets(); if(!open) openChat(); }),
+  fav: tab("heart","المفضلة", () => { closeSheets(); $("#favBtn").click(); mark(); scrollTo(0,0); }),
+  theme: tab("sun","المظهر", () => themeBtn.click())
+};
+document.body.append(h("nav",{id:"nav"}, ...Object.values(tabs)));
+function mark(){
+  tabs.write.classList.toggle("active", !studio.hidden);
+  tabs.chat.classList.toggle("active", !chat.hidden);
+  tabs.fav.classList.toggle("active", onlyFav && sheets.every(x => x.hidden));
+}
+sheets.forEach(x => new MutationObserver(mark).observe(x, {attributes:true, attributeFilter:["hidden"]}));
+
+/* الهيدر */
+const me = document.querySelector('[aria-label="ملفي الشخصي"]');
+me.id = "meBtn"; me.innerHTML = `${icon("user")}<span>ملفي</span>`;
+me.onclick = () => { closeSheets(); showProfile(); };
+const lang = store.get("lang") || "ar";
+const picker = h("select",{id:"lang",ariaLabel:"اللغة",onchange:e => { store.set("lang", e.target.value); location.reload(); }},
+  ...[["ar","العربية"],["fr","Français"],["en","English"]].map(([value,textContent]) => h("option",{value,textContent})));
+picker.value = lang;
+document.querySelector("body>header .bar").append(me, picker);
+
+/* لون شريط المتصفح */
+const baseTheme = window.setTheme;
+const barColor = () => { if(document.documentElement.dataset.theme === "dark") $('meta[name="theme-color"]').content = "#110d1a"; };
+window.setTheme = t => { baseTheme(t); barColor(); };
+barColor();
+
+/* تسمية حقول النماذج */
+const labelFields = root => new MutationObserver(() => root.querySelectorAll(":scope>input:not([type=file]), :scope>select, :scope>textarea").forEach(f => {
+  if(f.previousElementSibling?.className === "key") return;
+  f.before(h("span",{className:"key",textContent:f.getAttribute("aria-label") || f.placeholder.split("…")[0]}));
+})).observe(root, {childList:true});
+labelFields(body); labelFields(profileBody);
+
+/* الترجمة: تترجم نصوص الواجهة فقط، ولا تمس نصوص الروايات والرسائل */
+const T = `ملفي|Profil|Profile
+خروج|Déconnexion|Log out
+دخول Google|Connexion|Sign in
+ابحث عن رواية أو كاتب...|Chercher un roman ou un auteur…|Search a novel or author…
+ابحث عن رواية أو كاتب…|Chercher un roman ou un auteur…|Search a novel or author…
+الكل|Tout|All
+غموض|Mystère|Mystery
+خيال علمي|Science-fiction|Sci-fi
+إثارة|Thriller|Thriller
+أدب|Littérature|Literature
+الأكثر قراءة|Les plus lus|Most read
+الكاتب|Auteur|Author
+الفصول|Chapitres|Chapters
+الحالة|Statut|Status
+التصنيف|Catégorie|Category
+مكتملة|Terminé|Complete
+مستمرة|En cours|Ongoing
+فصل جديد|Nouveau chapitre|New chapter
+اكتشفها|Découvrir|Discover
+إعجاب|J’aime|Likes
+قراء|lecteurs|readers
+اكتب|Écrire|Write
+الدردشة الجماعية|Discussion|Group chat
+المفضلة|Favoris|Favorites
+المظهر|Thème|Theme
+تثبيت|Installer|Install
+إغلاق|Fermer|Close
+عن الرواية|À propos du roman|About the novel
+ابدأ القراءة|Commencer|Start reading
+متابعة القراءة|Continuer|Continue reading
+🔗 مشاركة|🔗 Partager|🔗 Share
+🚩 إبلاغ عن الرواية|🚩 Signaler le roman|🚩 Report novel
+كن أول من يقيّم هذه الرواية|Soyez le premier à noter|Be the first to rate
+⭐ رواية مميزة|⭐ À la une|⭐ Featured
+⭐ اجعلها الرواية المميزة|⭐ Mettre à la une|⭐ Feature this novel
+اكتب رسالة…|Écrire un message…|Write a message…
+سجّل الدخول للمشاركة في الدردشة|Connectez-vous pour discuter|Sign in to chat
+لا توجد رسائل بعد. ابدأ الحديث!|Aucun message. Lancez la discussion !|No messages yet. Say hello!
+حذف|Supprimer|Delete
+إبلاغ|Signaler|Report
+جار التحميل…|Chargement…|Loading…
+لا توجد نتائج مطابقة.|Aucun résultat.|No results.
+مساحة الكاتب|Espace auteur|Writer space
+المحرر|Éditeur|Editor
++ رواية جديدة|+ Nouveau roman|+ New novel
+مسوداتي (محفوظة في هذا الجهاز)|Mes brouillons (sur cet appareil)|My drafts (on this device)
+سجّل الدخول بحساب Google لإرسال روايتك للنشر.|Connectez-vous avec Google pour publier.|Sign in with Google to publish.
+رواياتي المرسلة|Mes romans envoyés|My submissions
+بانتظار المراجعة|En attente de validation|Pending review
+تعديل|Modifier|Edit
+قراءة|Lire|Read
+نشر|Publier|Publish
+رفض|Refuser|Reject
+🛠 لوحة المدير|🛠 Administration|🛠 Admin panel
+→ رجوع|← Retour|← Back
+عنوان الرواية|Titre du roman|Novel title
+اسم الكاتب|Nom de l’auteur|Author name
+ملخص الرواية|Résumé|Summary
+الفصل|Chapitre|Chapter
+عنوان الفصل|Titre du chapitre|Chapter title
+اكتب هنا… كل سطر يصبح فقرة|Écrivez ici… une ligne = un paragraphe|Write here… one line per paragraph
+رواية على حلقات (مستمرة)|Roman en épisodes (en cours)|Serialized novel (ongoing)
+صورة الغلاف|Couverture|Cover image
++ فصل|+ Chapitre|+ Chapter
+حذف الفصل|Supprimer le chapitre|Delete chapter
+معاينة|Aperçu|Preview
+إرسال للنشر|Envoyer|Submit
+تنظيف المسافات|Nettoyer les espaces|Clean spacing
+بحث واستبدال|Rechercher / remplacer|Find & replace
+تراجع|Annuler|Undo
+استيراد ملف نصي|Importer un texte|Import text
+تصدير الرواية|Exporter|Export
+ملفي الشخصي|Mon profil|My profile
+صورتي|Ma photo|My photo
+اسمك|Votre nom|Your name
+نبذة عنك|À propos de vous|About you
+حفظ|Enregistrer|Save
+اقرأ|Lire|Read
+سياسة الخصوصية وشروط النشر|Confidentialité et conditions|Privacy and publishing terms
+تعليقات القراء على الرواية|Commentaires des lecteurs|Reader comments
+نشر التعليق|Publier|Post comment
+السابق|Précédent|Previous
+التالي|Suivant|Next`;
+if(lang !== "ar"){
+  const k = lang === "fr" ? 1 : 2;
+  const dict = new Map(T.split("\n").map(l => l.split("|")).map(p => [p[0], p[k]]));
+  const tr = v => { const key = v.trim(); return dict.has(key) ? v.replace(key, () => dict.get(key)) : v; };
+  const skip = "#content,#chapters,.msg p,.msg b,.comment p,.summary,#lang,script,style,textarea";
+  const walk = node => {
+    if(node.nodeType === 3){ if(!node.parentElement?.closest(skip)){ const v = tr(node.data); if(v !== node.data) node.data = v; } return; }
+    if(node.nodeType !== 1) return;
+    for(const attr of ["placeholder","aria-label"]){ const old = node.getAttribute(attr); if(old && tr(old) !== old) node.setAttribute(attr, tr(old)); }
+    if(!node.matches(skip)) node.childNodes.forEach(walk);
+  };
+  Object.assign(document.documentElement, {dir:"ltr", lang});
+  document.querySelectorAll("#content,#commentsBox").forEach(x => x.dir = "rtl");
+  walk(document.body);
+  new MutationObserver(list => list.forEach(m => m.type === "childList" ? m.addedNodes.forEach(walk) : walk(m.target)))
+    .observe(document.body, {childList:true, subtree:true, characterData:true});
+}
+renderChips(); render();
 })();
