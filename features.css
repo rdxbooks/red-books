@@ -46,3 +46,15 @@ body>header #installBtn{grid-row:3!important;grid-column:1/-1;height:40px!import
 #list .info h2,.sheet h2,#content h2,#rTitle{font-family:"Amiri",serif}
 #quoteBtn{position:absolute;bottom:80px;inset-inline:0;width:max-content;margin:auto;z-index:2}
 #quoteBtn[hidden]{display:none}
+.stars{display:flex;justify-content:center;direction:ltr;gap:4px}
+.stars button{font-size:2rem;color:#d9a520;min-width:44px}
+.work.comment,.work.report{flex-wrap:wrap;margin-bottom:8px}
+.work.comment>div,.work.report>div{flex:1 1 100%;overflow-wrap:anywhere}
+#commentName[hidden]{display:none}
+#reader header .bar{flex-wrap:wrap;padding-block:6px}
+#reader header #rTitle{flex:1 1 calc(100% - 60px)}
+#reader header .actions{flex:1 1 100%;justify-content:center}
+.comment-form{display:flex;flex-direction:column;gap:8px}
+.comment-form input,.comment-form textarea,.comment-form button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.comment-form textarea{min-height:90px}
+#commentsBox{max-width:680px;margin:auto;padding:0 20px 30px}
