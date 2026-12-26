@@ -853,7 +853,7 @@ async function checkNews(){
     store.set("news", JSON.stringify(d)); badge();
     if(fresh.length && "Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator){
       const worker = await navigator.serviceWorker.getRegistration();
-      worker?.showNotification("rdx books", {body:fresh.length > 1 ? `${fresh[0].text} (+${fresh.length-1})` : fresh[0].text, icon:"1798218580949.jpg", dir:"rtl", tag:"rdx"});
+      worker?.showNotification("rdx books", {body:fresh.length > 1 ? `${fresh[0].text} (+${fresh.length-1})` : fresh[0].text, icon:"icon-192.png", dir:"rtl", tag:"rdx"});
     }
   } finally { checking = false; }
 }
