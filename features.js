@@ -10,6 +10,8 @@ const ICONS = {
   chat:'<path d="M14 9a2 2 0 0 1-2 2H7l-4 3V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z"/><path d="M18 9h1a2 2 0 0 1 2 2v10l-4-3h-5a2 2 0 0 1-2-2v-1"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500 19 19M5 19l1.500-1.500M17.500 6.500 19 5"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  books:'<path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.500-1 3 15-3.500 1z"/>',
+  bell:'<path d="M6 9a6 6 0 0 1 12 0c0 6 2 8 2 8H4s2-2 2-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   send:'<path d="M21 3 3 10l7 3 3 7z"/><path d="m10 13 4-4"/>'
 };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -87,7 +89,7 @@ const ready = (async () => {
   const [a, au, fs] = await Promise.all(["app","auth","firestore"].map(n => import(SDK + "firebase-" + n + ".js")));
   const app = a.initializeApp(CFG.firebase);
   fb = {au, fs, auth: au.getAuth(app), db: fs.getFirestore(app)};
-  au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول Google"; if(!studio.hidden) home(); social(); });
+  au.onAuthStateChanged(fb.auth, u => { user = u; $("#loginBtn").textContent = u ? "خروج" : "دخول"; if(!studio.hidden) home(); social(); if(u) setTimeout(checkNews, 500); });
   try{ await loadPublished(); }catch{}
   social(); feature();
 })().catch(() => say("تعذر الاتصال بخدمة الحسابات"));
@@ -603,7 +605,7 @@ function edit(d){
     }catch{ say("تعذر الإرسال، حاول لاحقا"); }
     send.disabled = false;
   }, "main");
-  body.replaceChildren(btn("→ رجوع", home), input("title","عنوان الرواية",120), input("author","اسم الكاتب",80), summary, cat, h("label",{className:"check"}, serial, " رواية على حلقات (مستمرة)"), h("label",{textContent:"صورة الغلاف"}), cover, img,
+  body.replaceChildren(btn("→ رجوع", home), input("title","عنوان الرواية",120), input("author","اسم الكاتب",80), summary, cat, h("p",{className:"muted",textContent:"للوسوم: اكتبها داخل الملخص، مثل #رعب #رومانسي"}), h("label",{className:"check"}, serial, " رواية على حلقات (مستمرة)"), h("label",{textContent:"صورة الغلاف"}), cover, img,
     h("div",{className:"row"}, list, btn("+ فصل",()=>{ d.chapters.push({title:`الفصل ${d.chapters.length+1}`,text:""}); show(d.chapters.length-1); }), btn("▲",()=>move(-1)), btn("▼",()=>move(1)), btn("حذف الفصل",()=>{ if(d.chapters.length>1 && confirm("حذف هذا الفصل؟")){ d.chapters.splice(i,1); show(Math.max(0,i-1)); } })),
     name, tools, area, status,
     h("div",{className:"row"}, btn("معاينة",()=>preview(readable(d))), send));
@@ -626,7 +628,7 @@ window.renderChips = () => {
 };
 window.render = () => {
   const q = norm($("#search").value);
-  const found = BOOKS.map((b,i) => [b,i]).filter(([b]) => (cat === CATS[0] || b.cat === cat) && norm(b.title + " " + b.author).includes(q));
+  const found = BOOKS.map((b,i) => [b,i]).filter(([b]) => (cat === CATS[0] || b.cat === cat) && norm(b.title + " " + b.author + " " + tagsOf(b).join(" ")).includes(q.replace(/^#/, "")));
   const row = (label, value, cls = "") => `<div class="kv"><dt>${label}</dt><dd class="${cls}">${value}</dd></div>`;
   $("#list").innerHTML = found.map(([b,i]) => `
     <div class="book">
@@ -638,6 +640,7 @@ window.render = () => {
           ${row("الفصول", b.chapters.length)}
           ${row("الحالة", `<span class="pill ${b.ongoing ? "on" : ""}">${b.ongoing ? "مستمرة" : "مكتملة"}</span>`, "state")}
           ${row("التصنيف", `${icon("tag")}<span>${esc(b.cat)}</span>`)}
+          ${tagsOf(b).length ? row("الوسوم", tagsOf(b).slice(0,2).map(t => `<span class="tagchip">#${esc(t)}</span>`).join("")) : ""}
         </dl>
       </div>
       <p class="summary" dir="auto">${esc(b.summary)}</p>
@@ -708,12 +711,162 @@ chatForm.onsubmit = async e => {
 };
 new MutationObserver(() => { if(chat.hidden){ unsubscribe?.(); unsubscribe = null; } }).observe(chat, {attributes:true, attributeFilter:["hidden"]});
 
+/* الوسوم: للروايات الأصلية وسوم ثابتة، وللكتّاب ما يكتبونه في الملخص مثل #رعب */
+function tagsOf(b){
+  const base = {"1000009145.jpg":["نفسي","رومانسي","دراما"], "1000009223.jpg":["رعب","مغامرة","غموض"], "1000009242.png":["رعب","غموض"],
+    "1000009255-clean.jpg":["رعب","نفسي","إثارة"], "1000009257.jpg":["خيال_علمي","وجودي","دراما"]}[b.cover] || [];
+  const written = (String(b.summary).match(/#[\p{L}\p{M}\p{N}_]+/gu) || []).map(t => t.slice(1));
+  return [...new Set([...base, ...written])].slice(0,6);
+}
+
+/* المكتبة: كل الكتب */
+const grid = h("div",{id:"grid"}), tagBar = h("div",{id:"tagBar"});
+const libSearch = h("input",{type:"search",placeholder:"ابحث في المكتبة…",oninput:() => fill()});
+const sorter = h("select",{ariaLabel:"الترتيب",onchange:() => fill()},
+  ...[["new","الأحدث"],["name","أبجديا"],["read","الأكثر قراءة"]].map(([value,textContent]) => h("option",{value,textContent})));
+const libCount = h("p",{className:"muted"});
+const library = h("div",{className:"sheet",id:"library",hidden:true,role:"dialog",ariaLabel:"المكتبة"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"المكتبة"}), btn("إغلاق", () => closeSheets()))),
+  h("div",{className:"wrap"}, libSearch, tagBar, sorter, libCount, grid));
+document.body.append(library);
+let chosenTag = "";
+function fill(){
+  const q = norm(libSearch.value).replace(/^#/, "");
+  const reads = b => cache.get(statKey(b))?.reads || 0;
+  const books = BOOKS.filter(b => (!chosenTag || tagsOf(b).includes(chosenTag)) && norm([b.title,b.author,b.cat,...tagsOf(b)].join(" ")).includes(q));
+  if(sorter.value === "new") books.reverse();
+  else books.sort((a,b) => sorter.value === "name" ? a.title.localeCompare(b.title,"ar") : reads(b) - reads(a));
+  libCount.replaceChildren(h("b",{textContent:String(books.length)}), h("span",{textContent:" رواية"}));
+  grid.replaceChildren(...books.map(b => h("button",{type:"button",className:"tile",onclick:() => { closeSheets(); showBook(b); }},
+    h("img",{src:b.cover,alt:"",loading:"lazy"}), h("b",{textContent:b.title}), h("small",{textContent:b.author}))));
+}
+function openLibrary(){
+  const all = [...new Set(BOOKS.flatMap(tagsOf))];
+  tagBar.replaceChildren(...["", ...all].map(t => {
+    const c = h("button",{type:"button",className:"chip",textContent:t ? "#" + t : "الكل",onclick:() => { chosenTag = t; openLibrary(); }});
+    c.setAttribute("aria-pressed", t === chosenTag); return c;
+  }));
+  fill(); library.hidden = false; document.body.classList.add("reading");
+}
+
+/* الهدف اليومي */
+const day = (offset = 0) => new Date(Date.now() - offset*864e5).toLocaleDateString("en-CA");
+function goalData(){
+  const g = {goal:10, date:day(), secs:0, streak:0, last:"", ...json("goal", {})};
+  if(g.date !== day()){ g.date = day(); g.secs = 0; }
+  if(g.last !== day() && g.last !== day(1)) g.streak = 0;
+  return g;
+}
+const goalBar = h("i"), goalDone = h("b"), goalTarget = h("b"), streak = h("b");
+const goalPick = h("select",{ariaLabel:"الهدف بالدقائق",onchange:e => { const g = goalData(); g.goal = +e.target.value; store.set("goal", JSON.stringify(g)); drawGoal(); }},
+  ...[5,10,20,30,60].map(n => h("option",{value:n,textContent:String(n)})));
+const goalCard = h("section",{id:"goal"},
+  h("div",{className:"row"}, h("strong",{textContent:"🎯 هدف اليوم"}), goalPick, h("span",{textContent:"دقيقة"})),
+  h("div",{className:"meter"}, goalBar),
+  h("div",{className:"row muted"}, h("span",{textContent:"قرأت:"}), goalDone, h("span",{textContent:"/"}), goalTarget, h("span",{className:"gap"}), h("span",{textContent:"🔥 أيام متتالية:"}), streak));
+heading2.before(goalCard);
+function drawGoal(){
+  const g = goalData(), minutes = Math.floor(g.secs/60);
+  goalPick.value = g.goal; goalDone.textContent = minutes; goalTarget.textContent = g.goal; streak.textContent = g.streak;
+  goalBar.style.width = Math.min(100, g.secs/(g.goal*60)*100) + "%";
+}
+setInterval(() => {
+  if(reader.hidden || document.visibilityState !== "visible") return;
+  const g = goalData(); g.secs += 10;
+  if(g.secs >= g.goal*60 && g.last !== g.date){ g.streak = g.last === day(1) ? g.streak + 1 : 1; g.last = g.date; say("🎉 أحسنت! حققت هدف اليوم"); }
+  store.set("goal", JSON.stringify(g)); drawGoal();
+}, 10000);
+drawGoal();
+
+/* ===== الإشعارات ===== */
+const newsData = () => ({items:[], books:null, own:{}, admin:{}, ...json("news", {})});
+const newsList = h("div",{className:"wrap"});
+const newsPage = h("div",{className:"sheet",id:"news",hidden:true,role:"dialog",ariaLabel:"الإشعارات"},
+  h("header",{},h("div",{className:"wrap bar"}, h("h2",{textContent:"الإشعارات"}), btn("إغلاق", () => closeSheets()))), newsList);
+document.body.append(newsPage);
+const count = h("b",{id:"newsCount",hidden:true});
+const bell = h("button",{type:"button",id:"bell",ariaLabel:"الإشعارات",onclick:() => { const open = !newsPage.hidden; closeSheets(); if(!open) openNews(); }});
+bell.innerHTML = icon("bell"); bell.append(count);
+document.querySelector("body>header .bar").append(bell);
+function badge(){ const n = newsData().items.filter(x => !x.read).length; count.textContent = n; count.hidden = !n; }
+function openNews(){
+  const d = newsData();
+  const allow = "Notification" in window && Notification.permission === "default" &&
+    btn("🔔 تفعيل إشعارات الهاتف", async () => { await Notification.requestPermission(); openNews(); }, "main");
+  newsList.replaceChildren(...[allow,
+    ...(d.items.length ? d.items.map(x => h("button",{type:"button",className:"work news" + (x.read ? "" : " fresh"),onclick:() => {
+      const b = BOOKS.find(y => statKey(y) === x.book); if(b){ closeSheets(); showBook(b); }
+    }}, h("b",{textContent:x.text}), h("small",{className:"muted",textContent:new Date(x.at).toLocaleDateString("ar-DZ")})))
+      : [h("p",{className:"muted",textContent:"لا توجد إشعارات بعد. تابع كاتبا لتعرف بجديده."})])].filter(Boolean));
+  d.items.forEach(x => x.read = true); store.set("news", JSON.stringify(d)); badge();
+  newsPage.hidden = false; document.body.classList.add("reading");
+}
+let checking = false;
+async function checkNews(){
+  if(checking) return; checking = true;
+  try{
+    await ready;
+    const d = newsData(), fresh = [];
+    const add = (text, book = "") => fresh.push({text, book, at:Date.now(), read:false});
+    // القرّاء: فصول وروايات جديدة
+    const following = json("following", []), favs = json("favs", []), first = !d.books;
+    d.books ||= {};
+    BOOKS.forEach(b => {
+      const key = statKey(b), known = d.books[key], fan = following.includes(authorKey(b));
+      if(!first && known === undefined && fan) add(`رواية جديدة من ${b.author}: «${b.title}»`, key);
+      else if(known < b.chapters.length && (fan || favs.includes(b.title) || store.get("pos_" + b.title) !== null)) add(`فصل جديد في «${b.title}»`, key);
+      d.books[key] = b.chapters.length;
+    });
+    // الكتّاب: الموافقة والإعجابات والتعليقات
+    if(fb && user){
+      try{
+        const before = d.own[user.uid], now = {};
+        for(const r of await fetchWhere("uid", user.uid)){
+          const old = before?.[r.id], item = {title:String(r.title), status:r.status, likes:0, comments:0, waiting:false};
+          if(r.status === "published"){
+            const [likes, comments, update] = await Promise.all([
+              fb.fs.getCountFromServer(sub(r.id,"likes")), fb.fs.getCountFromServer(sub(r.id,"comments")),
+              fb.fs.getDoc(fb.fs.doc(fb.db,"updates",r.id)).catch(() => null)]);
+            Object.assign(item, {likes:likes.data().count, comments:comments.data().count, waiting:!!update?.exists()});
+            if(old?.status === "pending") add(`✅ نُشرت روايتك «${item.title}»`, r.id);
+            else if(old){
+              if(item.likes > old.likes) add(`👍 إعجاب جديد بروايتك «${item.title}»`, r.id);
+              if(item.comments > old.comments) add(`💬 تعليق جديد على «${item.title}»`, r.id);
+              if(old.waiting && !item.waiting) add(`📝 تمت مراجعة تحديث «${item.title}»`, r.id);
+            }
+          }
+          now[r.id] = item;
+        }
+        for(const id in before || {}) if(!now[id]) add(`لم تعد روايتك «${before[id].title}» موجودة (رُفضت أو حُذفت)`);
+        d.own[user.uid] = now;
+        if(isAdmin()){
+          const size = async name => (await fb.fs.getDocs(fb.fs.collection(fb.db,name))).docs.length;
+          const totals = {pending:(await fetchWhere("status","pending")).length, updates:await size("updates"), reports:await size("reports")};
+          if(totals.pending > (d.admin.pending || 0)) add("⏳ رواية جديدة بانتظار موافقتك");
+          if(totals.updates > (d.admin.updates || 0)) add("📝 تحديث جديد بانتظار موافقتك");
+          if(totals.reports > (d.admin.reports || 0)) add("🚩 بلاغ جديد");
+          d.admin = totals;
+        }
+      }catch{}
+    }
+    d.items = [...fresh, ...newsData().items].slice(0,50);
+    store.set("news", JSON.stringify(d)); badge();
+    if(fresh.length && "Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator){
+      const worker = await navigator.serviceWorker.getRegistration();
+      worker?.showNotification("rdx books", {body:fresh.length > 1 ? `${fresh[0].text} (+${fresh.length-1})` : fresh[0].text, icon:"1798218580949.jpg", dir:"rtl", tag:"rdx"});
+    }
+  } finally { checking = false; }
+}
+ready.finally(() => { setTimeout(checkNews, 1500); setInterval(checkNews, 180000); });
+badge();
+
 /* الشريط السفلي */
-const sheets = [studio, profile, page, chat];
+const sheets = [studio, profile, page, chat, library, newsPage];
 function closeSheets(){ sheets.forEach(x => x.hidden = true); document.body.classList.remove("reading"); }
 const tab = (name, label, onclick) => { const b = h("button",{type:"button",className:"tab",onclick}); b.innerHTML = `${icon(name)}<span>${label}</span>`; return b; };
 const themeBtn = document.querySelector("body>header .theme");
 const tabs = {
+  library: tab("books","المكتبة", () => { const open = !library.hidden; closeSheets(); if(!open) openLibrary(); }),
   write: tab("write","اكتب", () => { const open = !studio.hidden; closeSheets(); if(!open) $("#writeBtn").click(); }),
   chat: tab("chat","الدردشة الجماعية", () => { const open = !chat.hidden; closeSheets(); if(!open) openChat(); }),
   fav: tab("heart","المفضلة", () => { closeSheets(); $("#favBtn").click(); mark(); scrollTo(0,0); }),
@@ -721,6 +874,7 @@ const tabs = {
 };
 document.body.append(h("nav",{id:"nav"}, ...Object.values(tabs)));
 function mark(){
+  tabs.library.classList.toggle("active", !library.hidden);
   tabs.write.classList.toggle("active", !studio.hidden);
   tabs.chat.classList.toggle("active", !chat.hidden);
   tabs.fav.classList.toggle("active", onlyFav && sheets.every(x => x.hidden));
@@ -733,8 +887,9 @@ me.id = "meBtn"; me.innerHTML = `${icon("user")}<span>ملفي</span>`;
 me.onclick = () => { closeSheets(); showProfile(); };
 const lang = store.get("lang") || "ar";
 const picker = h("select",{id:"lang",ariaLabel:"اللغة",onchange:e => { store.set("lang", e.target.value); location.reload(); }},
-  ...[["ar","العربية"],["fr","Français"],["en","English"]].map(([value,textContent]) => h("option",{value,textContent})));
+  ...[["ar","AR"],["fr","FR"],["en","EN"]].map(([value,textContent]) => h("option",{value,textContent})));
 picker.value = lang;
+if(!user) $("#loginBtn").textContent = "دخول";
 document.querySelector("body>header .bar").append(me, picker);
 
 /* لون شريط المتصفح */
@@ -752,7 +907,8 @@ labelFields(body); labelFields(profileBody);
 
 /* الترجمة: تترجم نصوص الواجهة فقط، ولا تمس نصوص الروايات والرسائل */
 const T = `ملفي|Profil|Profile
-خروج|Déconnexion|Log out
+خروج|Quitter|Log out
+دخول|Connexion|Sign in
 دخول Google|Connexion|Sign in
 ابحث عن رواية أو كاتب...|Chercher un roman ou un auteur…|Search a novel or author…
 ابحث عن رواية أو كاتب…|Chercher un roman ou un auteur…|Search a novel or author…
@@ -832,6 +988,19 @@ const T = `ملفي|Profil|Profile
 سياسة الخصوصية وشروط النشر|Confidentialité et conditions|Privacy and publishing terms
 تعليقات القراء على الرواية|Commentaires des lecteurs|Reader comments
 نشر التعليق|Publier|Post comment
+المكتبة|Bibliothèque|Library
+الوسوم|Mots-clés|Tags
+ابحث في المكتبة…|Chercher dans la bibliothèque…|Search the library…
+الأحدث|Les plus récents|Newest
+أبجديا|Alphabétique|A–Z
+رواية|romans|novels
+🎯 هدف اليوم|🎯 Objectif du jour|🎯 Daily goal
+دقيقة|minutes|minutes
+قرأت:|Lu :|Read:
+🔥 أيام متتالية:|🔥 Série :|🔥 Streak:
+الإشعارات|Notifications|Notifications
+🔔 تفعيل إشعارات الهاتف|🔔 Activer les notifications|🔔 Enable notifications
+لا توجد إشعارات بعد. تابع كاتبا لتعرف بجديده.|Aucune notification. Suivez un auteur.|No notifications yet. Follow a writer.
 السابق|Précédent|Previous
 التالي|Suivant|Next`;
 if(lang !== "ar"){
