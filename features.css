@@ -24,3 +24,18 @@ header .bar{flex-wrap:wrap;padding-block:6px}
 #toast[hidden]{display:none}
 .cover-preview{max-width:110px;border-radius:8px}
 .avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;align-self:center}
+
+/* الشريط العلوي: العنوان وزر الدخول في سطر، ثم أربعة أزرار متساوية */
+body>header .bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-block:10px}
+body>header .actions{display:contents}
+body>header .logo{grid-area:1/1/2/3;justify-self:start;align-self:center}
+#loginBtn{grid-area:1/3/2/5;justify-self:end;white-space:nowrap;font-size:.85rem;background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+body>header .actions .icon:not(#loginBtn){grid-row:2;flex-direction:column;gap:2px;height:58px;min-width:0;padding:4px;font-size:1.15rem;line-height:1.2}
+body>header .icon::after{font-size:.75rem;color:var(--muted)}
+#favBtn::after{content:"المفضلة"}
+body>header .theme::after{content:"المظهر"}
+body>header [aria-label="ملفي الشخصي"]::after{content:"ملفي"}
+#writeBtn::after{content:"اكتب"}
+body>header #installBtn{grid-row:3!important;grid-column:1/-1;height:40px!important;flex-direction:row!important}
+/* الغلاف كامل دون قص */
+#list .cover{align-self:flex-start}
