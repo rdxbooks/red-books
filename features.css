@@ -23,3 +23,4 @@ header .bar{flex-wrap:wrap;padding-block:6px}
 #toast{position:fixed;bottom:80px;inset-inline:16px;margin:auto;max-width:420px;z-index:30;background:var(--text);color:var(--bg);border-radius:12px;padding:12px;text-align:center}
 #toast[hidden]{display:none}
 .cover-preview{max-width:110px;border-radius:8px}
+.avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;align-self:center}
