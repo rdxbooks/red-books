@@ -178,3 +178,15 @@ body>header .logo{font-size:.95rem}
 body>header .logo{font-size:1.1rem}
 #goal .row>select{flex:0 0 auto;width:auto}
 .kv dd .tagchip{white-space:nowrap}
+
+/* بطاقة الاقتباس */
+#quoteSheet{z-index:25}
+#quoteSheet canvas{display:block;width:100%;max-width:420px;height:auto;margin:auto;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.q-themes{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.q-theme{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:.85rem}
+.q-theme::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--sw);border:2px solid var(--sa)}
+.q-theme[aria-pressed="true"]{border-color:#7c3aed;box-shadow:0 0 0 1px #7c3aed}
+.q-size{justify-content:center;direction:ltr}
+.q-size .btn{min-width:72px}
+#quoteSheet textarea{resize:vertical;line-height:1.9}
+#quoteSheet .q-send{background:#7c3aed;border-color:#7c3aed;color:#fff;min-height:48px}
