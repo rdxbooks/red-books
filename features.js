@@ -250,7 +250,7 @@ function showBook(b){
   pageBody.replaceChildren(...[
     h("img",{className:"big-cover", src:b.cover, alt:"غلاف " + b.title}),
     h("h2",{className:"center", textContent:b.title}),
-    h("p",{className:"center muted", textContent:`${b.author} · ${b.cat} · ${b.chapters.length} فصول`}),
+    h("p",{className:"center muted", textContent:`${b.author} · ${b.cat} · ${b.pics ? b.pics + " صفحة" : b.chapters.length + " فصول"}`}),
     h("p",{textContent:b.summary}),
     b.ongoing && h("p",{className:"muted center",textContent:"✍️ رواية مستمرة، تابع الكاتب لتعرف بالفصول الجديدة"}),
     followBox(b), isAdmin() && btn("⭐ اجعلها الرواية المميزة", () => setFeatured(b)),
@@ -296,6 +296,33 @@ if(voice){
   new MutationObserver(stop).observe(art, {childList:true});
   new MutationObserver(() => { if(reader.hidden) stop(); }).observe(reader, {attributes:true, attributeFilter:["hidden"]});
 }
+
+/* ===== قصص الأطفال المصورة (StoryWeaver، رخصة CC BY 4.0) ===== */
+[["fish", 19, "مغامرة السمكة لطيفة", "Nguon Sakal", "سمكة صغيرة تتشوق للسباحة في المياه العميقة، فهل هي مستعدة لذلك؟ #أطفال #مغامرة", "مُغَامَرَةُ السَّمَكَةِ لَطِيفَةَ (Arabic), translated by أبوالحجاج بشير Abolhajjaj Bashir, published by Education Above All (EAA) (© Education Above All (EAA), 2021) based on the original story ត្រីតូចប្លិកប្លក់ (Khmer), written by Nguon Sakal, illustrated by Seng Visal, published by Room to Read (© Room to Read, 2013) under a CC BY 4.0 license on StoryWeaver. Read, create and translate stories for free on www.storyweaver.org.in"], ["feel", 12, "كيف أشعر؟", "Varsha Seshan", "قلبي يدق، أصرخ، أضحك، أعبس… هل يمكن أن تخبرني كيف أشعر؟ قصة تساعد الطفل على تسمية مشاعره. #أطفال #مشاعر", "كَيْفَ أَشْعُرُ؟ (Arabic), translated by Habiba  Mohamed , published by Education Above All (EAA) (© Education Above All (EAA), 2021) based on the original story How I Feel (English), written by Varsha Seshan, illustrated by Gitanjali Iyer, published by Pratham Books (© Pratham Books, 2020) under a CC BY 4.0 license on StoryWeaver. Read, create and translate stories for free on www.storyweaver.org.in"]].forEach(([key, pages, title, author, summary, credit]) => {
+  if(BOOKS.some(b => b.title === title)) return;
+  const images = Array.from({length:pages}, (_, i) => `kids-${key}-${String(i+1).padStart(2,"0")}.jpg`);
+  BOOKS.push({title, author, cat:"أطفال", summary, cover:`kids-${key}-cover.jpg`, pics:pages, credit,
+    chapters:[{title:"القصة", paragraphs:[], images}]});
+});
+const textChapter = window.showChapter;
+window.showChapter = n => {
+  textChapter(n);
+  head.querySelectorAll(".actions button").forEach(x => { if(x.textContent === "🔊" || x.textContent === "⏹") x.style.display = book.pics ? "none" : ""; });
+  if(!book.pics) return;
+  const credit = h("div",{dir:"ltr"},
+    h("p",{dir:"ltr",textContent:book.credit}),
+    h("p",{dir:"rtl",textContent:"التغيير: حُوّلت صفحات القصة إلى صور للعرض داخل التطبيق."}),
+    h("a",{href:"https://creativecommons.org/licenses/by/4.0/",target:"_blank",rel:"noopener",textContent:"CC BY 4.0"}));
+  credit.style.cssText = "font-size:13px;line-height:1.6;opacity:.75;margin-top:24px;overflow-wrap:anywhere";
+  art.append(h("p",{className:"muted center",textContent:"👆 اضغط على الصورة لتكبيرها، واسحبها يمينا ويسارا"}), ...book.chapters[n].images.map((src,i) => {
+    const img = h("img",{src, alt:`${book.title}، صفحة ${i+1}`, loading:"lazy", width:1200, height:848});
+    img.style.cssText = "display:block;width:100%;height:auto;margin:0 0 12px;border-radius:10px;background:#fff";
+    const frame = h("div",{dir:"ltr"}, img);
+    frame.style.overflowX = "auto";
+    img.onclick = () => { const big = img.style.width === "100%"; img.style.width = big ? "230%" : "100%"; img.style.maxWidth = big ? "none" : "100%"; };
+    return frame;
+  }), credit);
+};
 
 /* ===== صانع بطاقات الاقتباس ===== */
 let quote = "";
@@ -724,7 +751,7 @@ window.render = () => {
         <h2 dir="auto">${esc(b.title)}</h2>
         <dl>
           ${row("الكاتب", `<bdi>${esc(b.author)}</bdi>`)}
-          ${row("الفصول", b.chapters.length)}
+          ${b.pics ? row("الصفحات", b.pics) : row("الفصول", b.chapters.length)}
           ${row("الحالة", `<span class="pill ${b.ongoing ? "on" : ""}">${b.ongoing ? "مستمرة" : "مكتملة"}</span>`, "state")}
           ${row("التصنيف", `${icon("tag")}<span>${esc(b.cat)}</span>`)}
           ${tagsOf(b).length ? row("الوسوم", tagsOf(b).slice(0,2).map(t => `<span class="tagchip">#${esc(t)}</span>`).join("")) : ""}
@@ -1098,6 +1125,7 @@ const T = `ملفي|Profil|Profile
 الإشعارات|Notifications|Notifications
 🔔 تفعيل إشعارات الهاتف|🔔 Activer les notifications|🔔 Enable notifications
 لا توجد إشعارات بعد. تابع كاتبا لتعرف بجديده.|Aucune notification. Suivez un auteur.|No notifications yet. Follow a writer.
+الصفحات|Pages|Pages
 السابق|Précédent|Previous
 التالي|Suivant|Next`;
 if(lang !== "ar"){
