@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+if(!CATS.includes("أطفال")) CATS.push("أطفال");
 const ICONS = {
   heart:'<path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.500 4.500 0 0 1 8 2.500C20 15.400 12 20 12 20z"/>',
   eye:'<path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -706,6 +707,11 @@ window.renderChips = () => {
     el.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === chip));
     render();
   };
+  // قسم الأطفال: رابط فقط إلى مكتبة خارجية، دون نسخ محتواها
+  let box = $("#kidsBox");
+  if(!box){ box = h("p",{id:"kidsBox"}, h("a",{className:"btn",style:"display:block;text-align:center;text-decoration:none",href:"https://www.booktime.org",target:"_blank",rel:"noopener",textContent:"📚 قصص للأطفال في موقع Booktime"})); el.after(box); }
+  const show = () => box.hidden = cat !== "أطفال";
+  show(); el.addEventListener("click", show);
 };
 window.render = () => {
   const q = norm($("#search").value);
@@ -1006,6 +1012,8 @@ const T = `ملفي|Profil|Profile
 خيال علمي|Science-fiction|Sci-fi
 إثارة|Thriller|Thriller
 أدب|Littérature|Literature
+أطفال|Enfants|Kids
+📚 قصص للأطفال في موقع Booktime|📚 Histoires pour enfants sur Booktime|📚 Children's stories on Booktime
 الأكثر قراءة|Les plus lus|Most read
 الكاتب|Auteur|Author
 الفصول|Chapitres|Chapters
