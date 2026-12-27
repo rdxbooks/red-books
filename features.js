@@ -268,7 +268,7 @@ $("#list").addEventListener("click", e => {
 ready.finally(() => {
   const wanted = new URLSearchParams(location.search).get("book"); if(!wanted) return;
   const b = BOOKS.find(x => x.id === wanted || x.title === wanted);
-  if(b) showBook(b); else say("هذه الرواية غير متاحة");
+  if(b) showBook(b); else if(!classics.some(c => c[1] === wanted)) say("هذه الرواية غير متاحة");
 });
 
 /* ===== الاستماع ===== */
@@ -304,6 +304,23 @@ if(voice){
   BOOKS.push({title, author, cat:"أطفال", summary, cover:`kids-${key}-cover.jpg`, pics:pages, credit,
     chapters:[{title:"القصة", paragraphs:[], images}]});
 });
+/* ===== كتب من الملك العام (نصوصها في ملفات book-*.json) ===== */
+const classics = [
+  ["ghassan", "فتاة غسان", "جرجي زيدان", "أدب", "رواية تاريخية عن هند الغسانية وحماد، في زمن ظهور الإسلام والصراع بين الروم والفرس. #تاريخ #مغامرة"],
+  ["majdulin", "ماجدولين", "ألفونس كار، تعريب المنفلوطي", "أدب", "قصة حب بين استيفن وماجدولين تُروى في رسائل، بأسلوب المنفلوطي الشهير. #رومانسية #رسائل"],
+  ["ajaib", "عجائب المخلوقات", "جرجي زيدان", "أدب", "ليست رواية: مقالات مبسطة عن غرائب الإنسان والحيوان والنبات، كُتبت سنة 1912 ومعلوماتها قديمة. #علوم #طبيعة"]
+];
+Promise.all(classics.map(([key]) => fetch(`book-${key}.json`).then(r => r.ok ? r.json() : null).catch(() => null))).then(all => {
+  all.forEach((chapters, i) => {
+    const [key, title, author, cat, summary] = classics[i];
+    if(chapters && !BOOKS.some(b => b.title === title)) BOOKS.push({title, author, cat, summary, cover:`book-${key}.jpg`, chapters});
+  });
+  render();
+  const wanted = new URLSearchParams(location.search).get("book");
+  const b = wanted && classics.some(c => c[1] === wanted) && BOOKS.find(x => x.title === wanted);
+  if(b) showBook(b);
+});
+
 const textChapter = window.showChapter;
 window.showChapter = n => {
   textChapter(n);
